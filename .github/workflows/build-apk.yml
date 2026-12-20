@@ -1,0 +1,63 @@
+name: Build APK Fresh
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
+
+      - name: Generate fresh Android project
+        run: flutter create --platforms=android --project-name my_toon_studio --org com.mytoonstudio .
+
+      - name: Inspect Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "SDK_ROOT=$SDK_ROOT"
+          ls -la "$SDK_ROOT/platforms" || true
+          ls -la "$SDK_ROOT/build-tools" || true
+
+      - name: Configure Gradle & Kotlin cleanly
+        run: |
+          python3 - <<'EOF'
+          import re
+          from pathlib import Path
+
+          for p in Path('.').rglob('*'):
+              if p.name in ('settings.gradle', 'settings.gradle.kts', 'build.gradle', 'build.gradle.kts') and 'build/' not in str(p):
+                  txt = p.read_text(encoding='utf-8', errors='ignore')
+                  txt = re.sub(r'(org\.jetbrains\.kotlin\.android["\']?\s*(?:version)?\s*=?\s*["\'])[0-9.]+', r'\g<1>1.9.24', txt)
+                  txt = re.sub(r"(ext\.kotlin_version\s*=\s*['\"])[0-9.]+", r'\g<1>1.9.24', txt)
+                  p.write_text(txt, encoding='utf-8')
+
+          props = Path('android/gradle.properties')
+          if props.exists():
+              txt = props.read_text(encoding='utf-8', errors='ignore')
+              if 'android.suppressUnsupportedCompileSdk' not in txt:
+                  txt += '\nandroid.suppressUnsupportedCompileSdk=34,35\n'
+              props.write_text(txt, encoding='utf-8')
+          EOF
+
+      - run: flutter pub get
+
+      - run: flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: my-toon-studio-arm64-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          
