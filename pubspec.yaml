@@ -1,7 +1,7 @@
 name: my_toon_studio
-description: My Toon Studio for vivo V27
+description: "2D Character Animation App"
 publish_to: 'none'
-version: 1.0.0+3
+version: 1.0.0+1
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -9,12 +9,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  image_picker: ^1.1.2
-  path_provider: ^2.1.4
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_lints: ^3.0.0
 
 flutter:
   uses-material-design: true
