@@ -53,6 +53,12 @@ jobs:
           EOF
 
       - run: flutter pub get
+      - name: Install Android SDK 35
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.1"
+  
 
       - run: flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
 
