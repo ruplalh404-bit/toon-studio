@@ -1,9 +1,11 @@
 import 'dart:async';
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
-void main() => runApp(const MyToonStudioApp());
+void main() {
+  runApp(const MyToonStudioApp());
+}
+
+enum CharacterView { front, side, back }
 
 class MyToonStudioApp extends StatelessWidget {
   const MyToonStudioApp({super.key});
@@ -13,65 +15,62 @@ class MyToonStudioApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'My Toon Studio',
-      theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF0C1214),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF00A896),
-          brightness: Brightness.dark,
-        ),
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        useMaterial3: true,
       ),
-      home: const StudioHome(),
+      home: const StudioHomePage(),
     );
   }
 }
 
-class StudioHome extends StatefulWidget {
-  const StudioHome({super.key});
+class StudioHomePage extends StatefulWidget {
+  const StudioHomePage({super.key});
 
   @override
-  State<StudioHome> createState() => _StudioHomeState();
+  State<StudioHomePage> createState() => _StudioHomePageState();
 }
 
-class _StudioHomeState extends State<StudioHome> {
-  final ImagePicker _picker = ImagePicker();
-  String? _bgPath;
-  String? _charPath;
-
-  double _x = 70;
-  double _y = 50;
-  bool _flipX = false;
-  bool _playing = false;
-  double _time = 0;
+class _StudioHomePageState extends State<StudioHomePage> {
+  CharacterView _view = CharacterView.front;
+  bool _flipHorizontal = false;
+  bool _isPlaying = false;
+  double _xOffset = 0.0;
+  double _bobOffset = 0.0;
+  int _frame = 0;
   Timer? _timer;
 
-  Future<void> _pickBg() async {
-    final f = await _picker.pickImage(source: ImageSource.gallery);
-    if (f != null) setState(() => _bgPath = f.path);
-  }
-
-  Future<void> _pickChar() async {
-    final f = await _picker.pickImage(source: ImageSource.gallery);
-    if (f != null) {
-      setState(() {
-        _charPath = f.path;
-        _x = 70;
-        _y = 50;
-      });
-    }
-  }
-
   void _togglePlay() {
-    if (_playing) {
+    if (_isPlaying) {
       _timer?.cancel();
-      setState(() => _playing = false);
+      setState(() => _isPlaying = false);
       return;
     }
-    setState(() => _playing = true);
-    _timer = Timer.periodic(const Duration(milliseconds: 50), (_) {
+
+    setState(() => _isPlaying = true);
+    _timer = Timer.periodic(const Duration(milliseconds: 120), (_) {
       setState(() {
-        _time += 0.05;
-        _x += _flipX ? -1.5 : 1.5;
+        _frame++;
+        _bobOffset = (_frame % 2 == 0) ? -8.0 : 4.0;
+        final step = (_view == CharacterView.side)
+            ? (_flipHorizontal ? -6.0 : 6.0)
+            : 0.0;
+        _xOffset += step;
+        if (_xOffset > 110) _xOffset = -110;
+        if (_xOffset < -110) _xOffset = 110;
       });
+    });
+  }
+
+  void _reset() {
+    _timer?.cancel();
+    setState(() {
+      _isPlaying = false;
+      _view = CharacterView.front;
+      _flipHorizontal = false;
+      _xOffset = 0.0;
+      _bobOffset = 0.0;
+      _frame = 0;
     });
   }
 
@@ -81,95 +80,202 @@ class _StudioHomeState extends State<StudioHome> {
     super.dispose();
   }
 
+  String get _viewLabel {
+    switch (_view) {
+      case CharacterView.front:
+        return 'Front View';
+      case CharacterView.side:
+        return 'Side View';
+      case CharacterView.back:
+        return 'Back View';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('My Toon Studio'),
-        backgroundColor: const Color(0xFF131B1E),
         actions: [
           IconButton(
-            icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
-            onPressed: _togglePlay,
+            onPressed: _reset,
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Reset',
           ),
         ],
       ),
       body: Column(
         children: [
-          AspectRatio(
-            aspectRatio: 16 / 9,
+          Expanded(
             child: Container(
-              color: Colors.black,
-              clipBehavior: Clip.antiAlias,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (_bgPath != null)
-                    Image.file(File(_bgPath!), fit: BoxFit.cover),
-                  if (_charPath != null)
-                    Positioned(
-                      left: _x,
-                      top: _y,
-                      child: GestureDetector(
-                        onPanUpdate: (d) => setState(() {
-                          _x += d.delta.dx;
-                          _y += d.delta.dy;
-                        }),
-                        child: Transform.flip(
-                          flipX: _flipX,
-                          child: Image.file(
-                            File(_charPath!),
-                            width: 110,
-                            fit: BoxFit.contain,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+              width: double.infinity,
+              margin: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3EFEA),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.black12),
+              ),
+              child: Center(
+                child: Transform.translate(
+                  offset: Offset(_xOffset, _bobOffset),
+                  child: Transform.flip(
+                    flipX: _flipHorizontal,
+                    child: _CharacterRig(view: _view, frame: _frame),
+                  ),
+                ),
               ),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: SegmentedButton<CharacterView>(
+              segments: const [
+                ButtonSegment(value: CharacterView.front, label: Text('Front')),
+                ButtonSegment(value: CharacterView.side, label: Text('Side')),
+                ButtonSegment(value: CharacterView.back, label: Text('Back')),
+              ],
+              selected: {_view},
+              onSelectionChanged: (set) {
+                setState(() => _view = set.first);
+              },
+            ),
+          ),
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+            child: Row(
               children: [
-                Text('Time: ${_time.toStringAsFixed(1)}s'),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: _pickBg,
-                      icon: const Icon(Icons.landscape),
-                      label: const Text('Background'),
-                    ),
-                    FilledButton.icon(
-                      onPressed: _pickChar,
-                      icon: const Icon(Icons.person_add),
-                      label: const Text('Character PNG'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => setState(() => _flipX = !_flipX),
-                      icon: const Icon(Icons.flip),
-                      label: const Text('Flip'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => setState(() {
-                        _x = 70;
-                        _y = 50;
-                        _time = 0;
-                      }),
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Reset'),
-                    ),
-                  ],
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () =>
+                        setState(() => _flipHorizontal = !_flipHorizontal),
+                    icon: const Icon(Icons.flip),
+                    label: const Text('Flip'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: FilledButton.icon(
+                    onPressed: _togglePlay,
+                    icon: Icon(_isPlaying ? Icons.pause : Icons.play_arrow),
+                    label: Text(_isPlaying ? 'Pause' : 'Play ($_viewLabel)'),
+                  ),
                 ),
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _CharacterRig extends StatelessWidget {
+  final CharacterView view;
+  final int frame;
+
+  const _CharacterRig({required this.view, required this.frame});
+
+  @override
+  Widget build(BuildContext context) {
+    final legSwing = (frame % 2 == 0) ? 10.0 : -10.0;
+    final headShiftX = view == CharacterView.side ? 14.0 : 0.0;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Transform.translate(
+          offset: Offset(headShiftX, 0),
+          child: Container(
+            width: 74,
+            height: 74,
+            decoration: BoxDecoration(
+              color: Colors.amber.shade300,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.black, width: 3),
+            ),
+            child: view == CharacterView.back
+                ? const Center(
+                    child: Text(
+                      'BACK',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                    ),
+                  )
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      Container(
+                        width: 10,
+                        height: 14,
+                        decoration: BoxDecoration(
+                          color: Colors.black,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                      if (view == CharacterView.front)
+                        Container(
+                          width: 10,
+                          height: 14,
+                          decoration: BoxDecoration(
+                            color: Colors.black,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          width: view == CharacterView.side ? 56 : 86,
+          height: 92,
+          decoration: BoxDecoration(
+            color: Colors.deepPurple,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.black, width: 3),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            view.name.toUpperCase(),
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Transform.translate(
+              offset: Offset(0, legSwing),
+              child: Container(
+                width: 24,
+                height: 54,
+                decoration: BoxDecoration(
+                  color: Colors.blueGrey.shade800,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.black, width: 2.5),
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Transform.translate(
+              offset: Offset(0, -legSwing),
+              child: Container(
+                width: 24,
+                height: 54,
+                decoration: BoxDecoration(
+                  color: Colors.blueGrey.shade800,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.black, width: 2.5),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
