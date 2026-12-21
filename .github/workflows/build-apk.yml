@@ -1,4 +1,4 @@
-name: Build APK Clean
+name: Build APK Simple
 
 on:
   workflow_dispatch:
@@ -8,9 +8,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      ANDROID_SDK_ROOT: /tmp/android-sdk
-      ANDROID_HOME: /tmp/android-sdk
     steps:
       - uses: actions/checkout@v4
 
@@ -24,45 +21,6 @@ jobs:
           flutter-version: '3.24.0'
           channel: 'stable'
 
-      - name: Generate fresh Android project
-        run: flutter create --platforms=android --project-name my_toon_studio --org com.mytoonstudio .
-
-      - name: Configure Gradle & Kotlin cleanly
-        run: |
-          python3 - <<'EOF'
-          import re
-          from pathlib import Path
-
-          for p in Path('.').rglob('*'):
-              if p.name in ('settings.gradle', 'settings.gradle.kts', 'build.gradle', 'build.gradle.kts'):
-                  txt = p.read_text(encoding='utf-8', errors='ignore')
-                  txt = re.sub(r'(org\.jetbrains\.kotlin\.android["\']?\s*version\s*["\']?)[^"\']+', r'\g<1>1.9.24', txt)
-                  txt = re.sub(r"(ext\.kotlin_version\s*=\s*['\"])[^'\"]+", r'\g<1>1.9.24', txt)
-                  p.write_text(txt, encoding='utf-8')
-
-          props = Path('android/gradle.properties')
-          if props.exists():
-              txt = props.read_text(encoding='utf-8', errors='ignore')
-              if 'android.suppressUnsupportedCompileSdk' not in txt:
-                  txt += '\nandroid.suppressUnsupportedCompileSdk=34,35\n'
-              props.write_text(txt, encoding='utf-8')
-
-          Path('android/local.properties').write_text('sdk.dir=/tmp/android-sdk\n', encoding='utf-8')
-          EOF
-
-      - name: Install clean Android SDK 35
-        run: |
-          mkdir -p /tmp/android-sdk/cmdline-tools
-          curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdtools.zip
-          unzip -qo /tmp/cmdtools.zip -d /tmp/cmdtools
-          rm -rf /tmp/android-sdk/cmdline-tools/latest
-          mv /tmp/cmdtools/cmdline-tools /tmp/android-sdk/cmdline-tools/latest
-          yes | /tmp/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=/tmp/android-sdk --licenses >/dev/null || true
-          for i in 1 2 3; do
-            /tmp/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=/tmp/android-sdk "platforms;android-35" "build-tools;35.0.0" "platform-tools" && break
-            sleep 5
-          done
-
       - run: flutter pub get
 
       - run: flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
@@ -70,5 +28,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: my-toon-studio-arm64-apk
-          path: build/app/outputs/flutter-apk/
+          path: build/app/outputs/flutter-apk/app-release.apk
           
