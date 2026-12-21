@@ -41,9 +41,9 @@ class SavedCharacter {
     this.carPath,
   });
 
-  SavedCharacter copyWithId(String newId, {String? newName}) => SavedCharacter(
+  SavedCharacter copyWithId(String newId) => SavedCharacter(
         id: newId,
-        name: newName ?? name,
+        name: name,
         headPath: headPath,
         eyesBlinkPath: eyesBlinkPath,
         mouthOpenPath: mouthOpenPath,
@@ -127,7 +127,6 @@ class StageActor {
     final v = json['view']?.toString();
     if (v == 'side') view = CharacterView.side;
     if (v == 'back') view = CharacterView.back;
-
     return StageActor(
       instanceId: json['instanceId']?.toString() ?? UniqueKey().toString(),
       character: SavedCharacter.fromJson(
@@ -156,22 +155,22 @@ class MyToonStudioApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         useMaterial3: true,
       ),
-      home: const StudioLibraryPage(),
+      home: const StudioHomePage(),
     );
   }
 }
 
-class StudioLibraryPage extends StatefulWidget {
-  const StudioLibraryPage({super.key});
+class StudioHomePage extends StatefulWidget {
+  const StudioHomePage({super.key});
 
   @override
-  State<StudioLibraryPage> createState() => _StudioLibraryPageState();
+  State<StudioHomePage> createState() => _StudioHomePageState();
 }
 
-class _StudioLibraryPageState extends State<StudioLibraryPage> {
+class _StudioHomePageState extends State<StudioHomePage> {
   final ImagePicker _picker = ImagePicker();
   final List<SavedCharacter> _library = [
-    SavedCharacter(id: 'base_1', name: 'Hero 1'),
+    SavedCharacter(id: 'hero_1', name: 'Hero 1'),
   ];
   final List<StageActor> _stage = [];
 
@@ -192,31 +191,30 @@ class _StudioLibraryPageState extends State<StudioLibraryPage> {
   @override
   void initState() {
     super.initState();
-    _loadStudioData();
+    _loadData();
     if (_stage.isEmpty) {
       _stage.add(StageActor(instanceId: 'init_1', character: _library.first));
     }
   }
 
-  Future<File> _storageFile() async {
+  Future<File> _dbFile() async {
     final dir = await getApplicationDocumentsDirectory();
     return File('${dir.path}/my_toon_studio_db.json');
   }
 
-  Future<void> _saveStudioData() async {
-    final payload = {
+  Future<void> _saveData() async {
+    final file = await _dbFile();
+    await file.writeAsString(jsonEncode({
       'bgIndex': _bgIndex,
       'bgImagePath': _bgImagePath,
       'library': _library.map((e) => e.toJson()).toList(),
       'stage': _stage.map((e) => e.toJson()).toList(),
-    };
-    final file = await _storageFile();
-    await file.writeAsString(jsonEncode(payload));
-    _toast('Library & Scene সেভ হয়েছে');
+    }));
+    _toast('Library ও Scene সেভ হয়েছে');
   }
 
-  Future<void> _loadStudioData() async {
-    final file = await _storageFile();
+  Future<void> _loadData() async {
+    final file = await _dbFile();
     if (!await file.exists()) return;
     try {
       final data = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
@@ -226,7 +224,6 @@ class _StudioLibraryPageState extends State<StudioLibraryPage> {
       final stg = (data['stage'] as List<dynamic>? ?? [])
           .map((e) => StageActor.fromJson(e as Map<String, dynamic>))
           .toList();
-
       if (!mounted) return;
       setState(() {
         _bgIndex = (data['bgIndex'] as int?) ?? 0;
@@ -246,145 +243,143 @@ class _StudioLibraryPageState extends State<StudioLibraryPage> {
     } catch (_) {}
   }
 
-  Future<String?> _pickPngFromGallery() async {
-    final XFile? picked = await _picker.pickImage(source: ImageSource.gallery);
+  Future<String?> _pickGalleryPng() async {
+    final picked = await _picker.pickImage(source: ImageSource.gallery);
     return picked?.path;
   }
 
-  Future<void> _openCharacterBuilder({SavedCharacter? existing}) async {
+  Future<void> _openCharacterEditor({SavedCharacter? existing}) async {
     final target = existing ??
         SavedCharacter(
           id: 'char_${DateTime.now().millisecondsSinceEpoch}',
-          name: 'Character ${_library.length + 1}',
+          name: 'Char ${_library.length + 1}',
         );
     final nameCtrl = TextEditingController(text: target.name);
 
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheet) {
-            Future<void> pick(String part) async {
-              final path = await _pickPngFromGallery();
-              if (path == null) return;
-              setSheet(() {
-                switch (part) {
-                  case 'head':
-                    target.headPath = path;
-                    break;
-                  case 'eyes_blink':
-                    target.eyesBlinkPath = path;
-                    break;
-                  case 'mouth_open':
-                    target.mouthOpenPath = path;
-                    break;
-                  case 'mouth_closed':
-                    target.mouthClosedPath = path;
-                    break;
-                  case 'body':
-                    target.bodyPath = path;
-                    break;
-                  case 'arm_l':
-                    target.armLPath = path;
-                    break;
-                  case 'arm_r':
-                    target.armRPath = path;
-                    break;
-                  case 'leg_l':
-                    target.legLPath = path;
-                    break;
-                  case 'leg_r':
-                    target.legRPath = path;
-                    break;
-                  case 'car':
-                    target.carPath = path;
-                    break;
-                }
-              });
-            }
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          Future<void> pickPart(String part) async {
+            final path = await _pickGalleryPng();
+            if (path == null) return;
+            setSheet(() {
+              switch (part) {
+                case 'head':
+                  target.headPath = path;
+                  break;
+                case 'eyes_blink':
+                  target.eyesBlinkPath = path;
+                  break;
+                case 'mouth_open':
+                  target.mouthOpenPath = path;
+                  break;
+                case 'mouth_closed':
+                  target.mouthClosedPath = path;
+                  break;
+                case 'body':
+                  target.bodyPath = path;
+                  break;
+                case 'arm_l':
+                  target.armLPath = path;
+                  break;
+                case 'arm_r':
+                  target.armRPath = path;
+                  break;
+                case 'leg_l':
+                  target.legLPath = path;
+                  break;
+                case 'leg_r':
+                  target.legRPath = path;
+                  break;
+                case 'car':
+                  target.carPath = path;
+                  break;
+              }
+            });
+          }
 
-            Widget partTile(String title, String key, String? p) => ListTile(
-                  dense: true,
-                  title: Text(title),
-                  subtitle: Text(
-                    p == null ? 'Default shape' : p.split('/').last,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: const Icon(Icons.photo_library),
-                  onTap: () => pick(key),
-                );
-
-            return SafeArea(
-              child: Padding(
-                padding: EdgeInsets.only(
-                  left: 14,
-                  right: 14,
-                  top: 14,
-                  bottom: MediaQuery.of(ctx).viewInsets.bottom + 14,
+          Widget tile(String title, String key, String? p) => ListTile(
+                dense: true,
+                title: Text(title),
+                subtitle: Text(
+                  p == null ? 'Default shape' : p.split('/').last,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        'Save Character to Library',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                trailing: const Icon(Icons.photo_library),
+                onTap: () => pickPart(key),
+              );
+
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: 14,
+                right: 14,
+                top: 14,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 14,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Character Builder (PNG)',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Character Name',
+                        border: OutlineInputBorder(),
                       ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: nameCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Character Name',
-                          border: OutlineInputBorder(),
-                        ),
+                    ),
+                    tile('Head (head.png)', 'head', target.headPath),
+                    tile('Eyes Blink (eyes_blink.png)', 'eyes_blink', target.eyesBlinkPath),
+                    tile('Mouth Open (mouth_open.png)', 'mouth_open', target.mouthOpenPath),
+                    tile('Mouth Closed (mouth_closed.png)', 'mouth_closed', target.mouthClosedPath),
+                    tile('Body (body.png)', 'body', target.bodyPath),
+                    tile('Left Arm (arm_l.png)', 'arm_l', target.armLPath),
+                    tile('Right Arm (arm_r.png)', 'arm_r', target.armRPath),
+                    tile('Left Leg (leg_l.png)', 'leg_l', target.legLPath),
+                    tile('Right Leg (leg_r.png)', 'leg_r', target.legRPath),
+                    tile('Car (car.png)', 'car', target.carPath),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () async {
+                          target.name = nameCtrl.text.trim().isEmpty
+                              ? 'Character'
+                              : nameCtrl.text.trim();
+                          setState(() {
+                            final idx = _library.indexWhere((e) => e.id == target.id);
+                            if (idx >= 0) {
+                              _library[idx] = target;
+                            } else {
+                              _library.add(target);
+                            }
+                          });
+                          await _saveData();
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                        icon: const Icon(Icons.save),
+                        label: const Text('Save to Library'),
                       ),
-                      partTile('Head (head.png)', 'head', target.headPath),
-                      partTile('Eyes Blink (eyes_blink.png)', 'eyes_blink', target.eyesBlinkPath),
-                      partTile('Mouth Open (mouth_open.png)', 'mouth_open', target.mouthOpenPath),
-                      partTile('Mouth Closed (mouth_closed.png)', 'mouth_closed', target.mouthClosedPath),
-                      partTile('Body (body.png)', 'body', target.bodyPath),
-                      partTile('Left Arm (arm_l.png)', 'arm_l', target.armLPath),
-                      partTile('Right Arm (arm_r.png)', 'arm_r', target.armRPath),
-                      partTile('Left Leg (leg_l.png)', 'leg_l', target.legLPath),
-                      partTile('Right Leg (leg_r.png)', 'leg_r', target.legRPath),
-                      partTile('Car/Bike (car.png)', 'car', target.carPath),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: () async {
-                            target.name = nameCtrl.text.trim().isEmpty
-                                ? 'Character'
-                                : nameCtrl.text.trim();
-                            setState(() {
-                              final idx = _library.indexWhere((e) => e.id == target.id);
-                              if (idx >= 0) {
-                                _library[idx] = target;
-                              } else {
-                                _library.add(target);
-                              }
-                            });
-                            await _saveStudioData();
-                            if (ctx.mounted) Navigator.pop(ctx);
-                          },
-                          icon: const Icon(Icons.save),
-                          label: const Text('Save Character'),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-            );
-          },
-        );
-      },
+            ),
+          );
+        },
+      ),
     );
   }
 
-  void _addCharacterToStage(SavedCharacter char) {
+  void _addToStage(SavedCharacter char) {
     if (_stage.length >= 5) {
       _toast('Stage-এ সর্বোচ্চ ৫টা ক্যারেক্টার রাখা যাবে');
       return;
@@ -449,13 +444,13 @@ class _StudioLibraryPageState extends State<StudioLibraryPage> {
         title: const Text('My Toon Studio'),
         actions: [
           IconButton(
-            onPressed: () => _openCharacterBuilder(),
+            onPressed: () => _openCharacterEditor(),
             icon: const Icon(Icons.person_add_alt_1),
             tooltip: 'New Character',
           ),
           IconButton(
             onPressed: () async {
-              final p = await _pickPngFromGallery();
+              final p = await _pickGalleryPng();
               if (p != null) setState(() => _bgImagePath = p);
             },
             icon: const Icon(Icons.image),
@@ -467,15 +462,14 @@ class _StudioLibraryPageState extends State<StudioLibraryPage> {
             tooltip: 'BG Color',
           ),
           IconButton(
-            onPressed: _saveStudioData,
+            onPressed: _saveData,
             icon: const Icon(Icons.save),
-            tooltip: 'Save All',
+            tooltip: 'Save',
           ),
         ],
       ),
       body: Column(
         children: [
-          // Saved Character Library Strip
           SizedBox(
             height: 46,
             child: ListView.builder(
@@ -489,15 +483,13 @@ class _StudioLibraryPageState extends State<StudioLibraryPage> {
                   child: ActionChip(
                     avatar: const Icon(Icons.add, size: 16),
                     label: Text(c.name),
-                    onPressed: () => _addCharacterToStage(c),
-                    onLongPress: () => _openCharacterBuilder(existing: c),
+                    onPressed: () => _addToStage(c),
+                    onLongPress: () => _openCharacterEditor(existing: c),
                   ),
                 );
               },
             ),
           ),
-
-          // Animation Stage
           Expanded(
             child: Container(
               margin: const EdgeInsets.all(10),
@@ -506,10 +498,7 @@ class _StudioLibraryPageState extends State<StudioLibraryPage> {
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: Colors.black12),
                 image: _bgImagePath != null && File(_bgImagePath!).existsSync()
-                    ? DecorationImage(
-                        image: FileImage(File(_bgImagePath!)),
-                        fit: BoxFit.cover,
-                      )
+                    ? DecorationImage(image: FileImage(File(_bgImagePath!)), fit: BoxFit.cover)
                     : null,
               ),
               child: Stack(
@@ -520,7 +509,6 @@ class _StudioLibraryPageState extends State<StudioLibraryPage> {
               ),
             ),
           ),
-
           if (active != null) ...[
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -543,7 +531,7 @@ class _StudioLibraryPageState extends State<StudioLibraryPage> {
               spacing: 6,
               children: [
                 OutlinedButton(
-                  onPressed: () => _openCharacterBuilder(existing: active.character),
+                  onPressed: () => _openCharacterEditor(existing: active.character),
                   child: const Text('Edit Parts'),
                 ),
                 FilterChip(
@@ -563,7 +551,6 @@ class _StudioLibraryPageState extends State<StudioLibraryPage> {
               ],
             ),
           ],
-
           const SizedBox(height: 6),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
@@ -624,4 +611,17 @@ class _StudioLibraryPageState extends State<StudioLibraryPage> {
                       alignment: Alignment.center,
                       children: [
                         Positioned(
-                    
+                          top: 82,
+                          left: 24,
+                          child: Transform.rotate(
+                            angle: -armAngle,
+                            alignment: Alignment.topCenter,
+                            child: _PartBox(c.armLPath, 24, 64, Colors.deepPurple, 'L'),
+                          ),
+                        ),
+                        Positioned(
+                          bottom: 12,
+                          left: 50,
+                          child: Transform.rotate(
+                            angle: legAngle,
+                            alignment: Alignment.topCenter,
