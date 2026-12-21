@@ -41,7 +41,22 @@ class _StudioRigPageState extends State<StudioRigPage> {
   double _scale = 1.0;
   double _carX = 0.0;
   int _tick = 0;
+  int _bgIndex = 0;
   Timer? _timer;
+
+  static const List<Color> _bgColors = [
+    Color(0xFFF3EFEA),
+    Color(0xFF1E293B),
+    Color(0xFF0F766E),
+    Color(0xFF7C2D12),
+  ];
+
+  static const List<String> _bgNames = [
+    'Studio Cream',
+    'Night Slate',
+    'Teal Stage',
+    'Sunset',
+  ];
 
   void _togglePlay() {
     if (_isPlaying) {
@@ -73,7 +88,18 @@ class _StudioRigPageState extends State<StudioRigPage> {
       _scale = 1.0;
       _carX = 0.0;
       _tick = 0;
+      _bgIndex = 0;
     });
+  }
+
+  void _showExportInfo() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          '4K Video Export-এর জন্য পরের ধাপে FFmpeg পাইপলাইন যুক্ত করতে হবে।',
+        ),
+      ),
+    );
   }
 
   @override
@@ -90,13 +116,29 @@ class _StudioRigPageState extends State<StudioRigPage> {
     final bodyBob = _isPlaying ? math.sin(walkPhase * 2).abs() * -8.0 : 0.0;
 
     final isBlinking = _isPlaying && (_tick % 28 == 0 || _tick % 28 == 1);
-    final isMouthOpen =
-        _isPlaying && _isTalking && (_view != CharacterView.back) && (_tick % 4 < 2);
+    final isMouthOpen = _isPlaying &&
+        _isTalking &&
+        (_view != CharacterView.back) &&
+        (_tick % 4 < 2);
+
+    final bgColor = _bgColors[_bgIndex];
+    final isDarkBg = bgColor.computeLuminance() < 0.35;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My Toon Studio — Rig'),
+        title: const Text('My Toon Studio'),
         actions: [
+          IconButton(
+            onPressed: () =>
+                setState(() => _bgIndex = (_bgIndex + 1) % _bgColors.length),
+            icon: const Icon(Icons.wallpaper),
+            tooltip: 'Background',
+          ),
+          IconButton(
+            onPressed: _showExportInfo,
+            icon: const Icon(Icons.hd),
+            tooltip: '4K Export Info',
+          ),
           IconButton(
             onPressed: _reset,
             icon: const Icon(Icons.refresh),
@@ -110,174 +152,196 @@ class _StudioRigPageState extends State<StudioRigPage> {
             child: Container(
               margin: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0xFFF3EFEA),
+                color: bgColor,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: Colors.black12),
               ),
               child: Stack(
-                alignment: Alignment.center,
                 children: [
-                  Transform.translate(
-                    offset: Offset(_showCar ? _carX : 0, 20),
-                    child: Transform.scale(
-                      scale: _scale,
-                      child: Transform.flip(
-                        flipX: _flipX,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          clipBehavior: Clip.none,
-                          children: [
-                            // Character Rig
-                            Transform.translate(
-                              offset: Offset(0, bodyBob - (_showCar ? 26 : 0)),
-                              child: SizedBox(
-                                width: 220,
-                                height: 290,
-                                child: Stack(
-                                  alignment: Alignment.center,
-                                  children: [
-                                    // Back Arm
-                                    Positioned(
-                                      top: 105,
-                                      left: _view == CharacterView.side ? 95 : 42,
-                                      child: _PivotPart(
-                                        angle: -armAngle,
-                                        alignment: Alignment.topCenter,
-                                        child: _PartImage(
-                                          assetPath: 'assets/parts/arm_l.png',
-                                          width: 28,
-                                          height: 82,
-                                          fallbackColor: Colors.deepPurple.shade300,
-                                          label: 'L-ARM',
+                  Positioned(
+                    top: 10,
+                    left: 12,
+                    child: Text(
+                      'BG: ${_bgNames[_bgIndex]}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: isDarkBg ? Colors.white70 : Colors.black54,
+                      ),
+                    ),
+                  ),
+                  Center(
+                    child: Transform.translate(
+                      offset: Offset(_showCar ? _carX : 0, 20),
+                      child: Transform.scale(
+                        scale: _scale,
+                        child: Transform.flip(
+                          flipX: _flipX,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            clipBehavior: Clip.none,
+                            children: [
+                              Transform.translate(
+                                offset:
+                                    Offset(0, bodyBob - (_showCar ? 26 : 0)),
+                                child: SizedBox(
+                                  width: 220,
+                                  height: 290,
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      Positioned(
+                                        top: 105,
+                                        left: _view == CharacterView.side
+                                            ? 95
+                                            : 42,
+                                        child: _PivotPart(
+                                          angle: -armAngle,
+                                          alignment: Alignment.topCenter,
+                                          child: const _PartImage(
+                                            assetPath: 'assets/parts/arm_l.png',
+                                            width: 28,
+                                            height: 82,
+                                            fallbackColor: Colors.deepPurple,
+                                            label: 'L-ARM',
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    // Left Leg
-                                    Positioned(
-                                      bottom: 18,
-                                      left: 72,
-                                      child: _PivotPart(
-                                        angle: legAngle,
-                                        alignment: Alignment.topCenter,
-                                        child: _PartImage(
-                                          assetPath: 'assets/parts/leg_l.png',
-                                          width: 30,
-                                          height: 88,
-                                          fallbackColor: Colors.blueGrey.shade700,
-                                          label: 'L-LEG',
+                                      Positioned(
+                                        bottom: 18,
+                                        left: 72,
+                                        child: _PivotPart(
+                                          angle: legAngle,
+                                          alignment: Alignment.topCenter,
+                                          child: _PartImage(
+                                            assetPath: 'assets/parts/leg_l.png',
+                                            width: 30,
+                                            height: 88,
+                                            fallbackColor: Colors.blueGrey.shade700,
+                                            label: 'L-LEG',
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    // Right Leg
-                                    Positioned(
-                                      bottom: 18,
-                                      right: 72,
-                                      child: _PivotPart(
-                                        angle: -legAngle,
-                                        alignment: Alignment.topCenter,
-                                        child: _PartImage(
-                                          assetPath: 'assets/parts/leg_r.png',
-                                          width: 30,
-                                          height: 88,
-                                          fallbackColor: Colors.blueGrey.shade900,
-                                          label: 'R-LEG',
+                                      Positioned(
+                                        bottom: 18,
+                                        right: 72,
+                                        child: _PivotPart(
+                                          angle: -legAngle,
+                                          alignment: Alignment.topCenter,
+                                          child: _PartImage(
+                                            assetPath: 'assets/parts/leg_r.png',
+                                            width: 30,
+                                            height: 88,
+                                            fallbackColor: Colors.blueGrey.shade900,
+                                            label: 'R-LEG',
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    // Body
-                                    Positioned(
-                                      top: 96,
-                                      child: _PartImage(
-                                        assetPath: 'assets/parts/body.png',
-                                        width: _view == CharacterView.side ? 66 : 104,
-                                        height: 106,
-                                        fallbackColor: Colors.deepPurple,
-                                        label: _view.name.toUpperCase(),
-                                      ),
-                                    ),
-                                    // Front Arm
-                                    Positioned(
-                                      top: 105,
-                                      right: _view == CharacterView.side ? 95 : 42,
-                                      child: _PivotPart(
-                                        angle: armAngle,
-                                        alignment: Alignment.topCenter,
+                                      Positioned(
+                                        top: 96,
                                         child: _PartImage(
-                                          assetPath: 'assets/parts/arm_r.png',
-                                          width: 28,
-                                          height: 82,
-                                          fallbackColor: Colors.deepPurple.shade400,
-                                          label: 'R-ARM',
+                                          assetPath: 'assets/parts/body.png',
+                                          width: _view == CharacterView.side
+                                              ? 66
+                                              : 104,
+                                          height: 106,
+                                          fallbackColor: Colors.deepPurple,
+                                          label: _view.name.toUpperCase(),
                                         ),
                                       ),
-                                    ),
-                                    // Head + Eyes + Mouth
-                                    Positioned(
-                                      top: 12,
-                                      child: SizedBox(
-                                        width: 96,
-                                        height: 96,
-                                        child: Stack(
-                                          alignment: Alignment.center,
-                                          children: [
-                                            _PartImage(
-                                              assetPath: 'assets/parts/head.png',
-                                              width: 92,
-                                              height: 92,
-                                              fallbackColor: Colors.amber.shade300,
-                                              label: _view == CharacterView.back ? 'BACK' : 'HEAD',
-                                            ),
-                                            if (_view != CharacterView.back) ...[
-                                              Positioned(
-                                                top: 32,
-                                                child: _PartImage(
-                                                  assetPath: isBlinking
-                                                      ? 'assets/parts/eyes_blink.png'
-                                                      : 'assets/parts/eyes_open.png',
-                                                  width: 54,
-                                                  height: 18,
-                                                  fallbackColor: Colors.transparent,
-                                                  label: isBlinking ? '--' : 'o o',
-                                                  transparentFallback: true,
-                                                ),
+                                      Positioned(
+                                        top: 105,
+                                        right: _view == CharacterView.side
+                                            ? 95
+                                            : 42,
+                                        child: _PivotPart(
+                                          angle: armAngle,
+                                          alignment: Alignment.topCenter,
+                                          child: const _PartImage(
+                                            assetPath: 'assets/parts/arm_r.png',
+                                            width: 28,
+                                            height: 82,
+                                            fallbackColor: Colors.indigo,
+                                            label: 'R-ARM',
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        top: 12,
+                                        child: SizedBox(
+                                          width: 96,
+                                          height: 96,
+                                          child: Stack(
+                                            alignment: Alignment.center,
+                                            children: [
+                                              _PartImage(
+                                                assetPath:
+                                                    'assets/parts/head.png',
+                                                width: 92,
+                                                height: 92,
+                                                fallbackColor:
+                                                    Colors.amber.shade300,
+                                                label:
+                                                    _view == CharacterView.back
+                                                        ? 'BACK'
+                                                        : 'HEAD',
                                               ),
-                                              Positioned(
-                                                bottom: 20,
-                                                child: _PartImage(
-                                                  assetPath: isMouthOpen
-                                                      ? 'assets/parts/mouth_open.png'
-                                                      : 'assets/parts/mouth_closed.png',
-                                                  width: 34,
-                                                  height: isMouthOpen ? 20 : 10,
-                                                  fallbackColor: Colors.transparent,
-                                                  label: isMouthOpen ? 'O' : '-',
-                                                  transparentFallback: true,
+                                              if (_view != CharacterView.back) ...[
+                                                Positioned(
+                                                  top: 32,
+                                                  child: _PartImage(
+                                                    assetPath: isBlinking
+                                                        ? 'assets/parts/eyes_blink.png'
+                                                        : 'assets/parts/eyes_open.png',
+                                                    width: 54,
+                                                    height: 18,
+                                                    fallbackColor:
+                                                        Colors.transparent,
+                                                    label:
+                                                        isBlinking ? '--' : 'o o',
+                                                    transparentFallback: true,
+                                                  ),
                                                 ),
-                                              ),
+                                                Positioned(
+                                                  bottom: 20,
+                                                  child: _PartImage(
+                                                    assetPath: isMouthOpen
+                                                        ? 'assets/parts/mouth_open.png'
+                                                        : 'assets/parts/mouth_closed.png',
+                                                    width: 34,
+                                                    height: isMouthOpen ? 20 : 10,
+                                                    fallbackColor:
+                                                        Colors.transparent,
+                                                    label:
+                                                        isMouthOpen ? 'O' : '-',
+                                                    transparentFallback: true,
+                                                  ),
+                                                ),
+                                              ],
                                             ],
-                                          ],
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            // Car / Vehicle Overlay
-                            if (_showCar)
-                              Positioned(
-                                bottom: -10,
-                                child: IgnorePointer(
-                                  child: _PartImage(
-                                    assetPath: 'assets/parts/car.png',
-                                    width: 260,
-                                    height: 110,
-                                    fallbackColor: Colors.redAccent.withOpacity(0.85),
-                                    label: 'CAR LAYER',
+                                    ],
                                   ),
                                 ),
                               ),
-                          ],
+                              if (_showCar)
+                                Positioned(
+                                  bottom: -10,
+                                  child: IgnorePointer(
+                                    child: _PartImage(
+                                      assetPath: 'assets/parts/car.png',
+                                      width: 260,
+                                      height: 110,
+                                      fallbackColor:
+                                          Colors.redAccent.withOpacity(0.85),
+                                      label: 'CAR LAYER',
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -286,8 +350,6 @@ class _StudioRigPageState extends State<StudioRigPage> {
               ),
             ),
           ),
-
-          // View Switcher
           SegmentedButton<CharacterView>(
             segments: const [
               ButtonSegment(value: CharacterView.front, label: Text('Front')),
@@ -297,8 +359,6 @@ class _StudioRigPageState extends State<StudioRigPage> {
             selected: {_view},
             onSelectionChanged: (set) => setState(() => _view = set.first),
           ),
-
-          // Scale Slider
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18),
             child: Row(
@@ -316,8 +376,6 @@ class _StudioRigPageState extends State<StudioRigPage> {
               ],
             ),
           ),
-
-          // Toggles
           Wrap(
             spacing: 8,
             children: [
@@ -338,10 +396,7 @@ class _StudioRigPageState extends State<StudioRigPage> {
               ),
             ],
           ),
-
           const SizedBox(height: 8),
-
-          // Play / Pause
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
             child: SizedBox(
