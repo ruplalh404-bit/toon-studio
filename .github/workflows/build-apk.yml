@@ -24,13 +24,6 @@ jobs:
       - name: Generate fresh Android project
         run: flutter create --platforms=android --project-name my_toon_studio --org com.mytoonstudio .
 
-      - name: Inspect Android SDK
-        run: |
-          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          echo "SDK_ROOT=$SDK_ROOT"
-          ls -la "$SDK_ROOT/platforms" || true
-          ls -la "$SDK_ROOT/build-tools" || true
-
       - name: Configure Gradle & Kotlin cleanly
         run: |
           python3 - <<'EOF'
@@ -38,10 +31,10 @@ jobs:
           from pathlib import Path
 
           for p in Path('.').rglob('*'):
-              if p.name in ('settings.gradle', 'settings.gradle.kts', 'build.gradle', 'build.gradle.kts') and 'build/' not in str(p):
+              if p.name in ('settings.gradle', 'settings.gradle.kts', 'build.gradle', 'build.gradle.kts'):
                   txt = p.read_text(encoding='utf-8', errors='ignore')
-                  txt = re.sub(r'(org\.jetbrains\.kotlin\.android["\']?\s*(?:version)?\s*=?\s*["\'])[0-9.]+', r'\g<1>1.9.24', txt)
-                  txt = re.sub(r"(ext\.kotlin_version\s*=\s*['\"])[0-9.]+", r'\g<1>1.9.24', txt)
+                  txt = re.sub(r'(org\.jetbrains\.kotlin\.android["\']?\s*version\s*["\']?)[^"\']+', r'\g<1>1.9.24', txt)
+                  txt = re.sub(r"(ext\.kotlin_version\s*=\s*['\"])[^'\"]+", r'\g<1>1.9.24', txt)
                   p.write_text(txt, encoding='utf-8')
 
           props = Path('android/gradle.properties')
@@ -53,17 +46,23 @@ jobs:
           EOF
 
       - run: flutter pub get
-      - name: Install Android SDK 35
+
+      - name: Install clean Android SDK 35
         run: |
+          set -e
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses || true
-          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.1"
-  
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdtools.zip
+          unzip -qo /tmp/cmdtools.zip -d /tmp/cmdtools
+          rm -rf "$SDK_ROOT/cmdline-tools/latest"
+          mv /tmp/cmdtools/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
 
       - run: flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
 
       - uses: actions/upload-artifact@v4
         with:
           name: my-toon-studio-arm64-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/
           
