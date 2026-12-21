@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 void main() {
@@ -12,18 +12,9 @@ void main() {
 
 enum CharacterView { front, side, back }
 
-class CharacterSlot {
+class SavedCharacter {
   final String id;
   String name;
-  double x;
-  double y;
-  double scale;
-  bool flipX;
-  bool talking;
-  bool carMode;
-  CharacterView view;
-
-  // Custom PNG file paths picked from phone storage
   String? headPath;
   String? eyesBlinkPath;
   String? mouthOpenPath;
@@ -35,16 +26,9 @@ class CharacterSlot {
   String? legRPath;
   String? carPath;
 
-  CharacterSlot({
+  SavedCharacter({
     required this.id,
     required this.name,
-    this.x = 0,
-    this.y = 0,
-    this.scale = 1.0,
-    this.flipX = false,
-    this.talking = true,
-    this.carMode = false,
-    this.view = CharacterView.front,
     this.headPath,
     this.eyesBlinkPath,
     this.mouthOpenPath,
@@ -57,16 +41,24 @@ class CharacterSlot {
     this.carPath,
   });
 
+  SavedCharacter copyWithId(String newId, {String? newName}) => SavedCharacter(
+        id: newId,
+        name: newName ?? name,
+        headPath: headPath,
+        eyesBlinkPath: eyesBlinkPath,
+        mouthOpenPath: mouthOpenPath,
+        mouthClosedPath: mouthClosedPath,
+        bodyPath: bodyPath,
+        armLPath: armLPath,
+        armRPath: armRPath,
+        legLPath: legLPath,
+        legRPath: legRPath,
+        carPath: carPath,
+      );
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
-        'x': x,
-        'y': y,
-        'scale': scale,
-        'flipX': flipX,
-        'talking': talking,
-        'carMode': carMode,
-        'view': view.name,
         'headPath': headPath,
         'eyesBlinkPath': eyesBlinkPath,
         'mouthOpenPath': mouthOpenPath,
@@ -79,32 +71,75 @@ class CharacterSlot {
         'carPath': carPath,
       };
 
-  factory CharacterSlot.fromJson(Map<String, dynamic> json) {
-    CharacterView parsedView = CharacterView.front;
-    final v = json['view']?.toString();
-    if (v == 'side') parsedView = CharacterView.side;
-    if (v == 'back') parsedView = CharacterView.back;
+  factory SavedCharacter.fromJson(Map<String, dynamic> json) => SavedCharacter(
+        id: json['id']?.toString() ?? UniqueKey().toString(),
+        name: json['name']?.toString() ?? 'Character',
+        headPath: json['headPath'] as String?,
+        eyesBlinkPath: json['eyesBlinkPath'] as String?,
+        mouthOpenPath: json['mouthOpenPath'] as String?,
+        mouthClosedPath: json['mouthClosedPath'] as String?,
+        bodyPath: json['bodyPath'] as String?,
+        armLPath: json['armLPath'] as String?,
+        armRPath: json['armRPath'] as String?,
+        legLPath: json['legLPath'] as String?,
+        legRPath: json['legRPath'] as String?,
+        carPath: json['carPath'] as String?,
+      );
+}
 
-    return CharacterSlot(
-      id: json['id']?.toString() ?? UniqueKey().toString(),
-      name: json['name']?.toString() ?? 'Char',
+class StageActor {
+  final String instanceId;
+  final SavedCharacter character;
+  double x;
+  double y;
+  double scale;
+  bool flipX;
+  bool talking;
+  bool carMode;
+  CharacterView view;
+
+  StageActor({
+    required this.instanceId,
+    required this.character,
+    this.x = 0,
+    this.y = 0,
+    this.scale = 1.0,
+    this.flipX = false,
+    this.talking = true,
+    this.carMode = false,
+    this.view = CharacterView.front,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'instanceId': instanceId,
+        'character': character.toJson(),
+        'x': x,
+        'y': y,
+        'scale': scale,
+        'flipX': flipX,
+        'talking': talking,
+        'carMode': carMode,
+        'view': view.name,
+      };
+
+  factory StageActor.fromJson(Map<String, dynamic> json) {
+    CharacterView view = CharacterView.front;
+    final v = json['view']?.toString();
+    if (v == 'side') view = CharacterView.side;
+    if (v == 'back') view = CharacterView.back;
+
+    return StageActor(
+      instanceId: json['instanceId']?.toString() ?? UniqueKey().toString(),
+      character: SavedCharacter.fromJson(
+        (json['character'] as Map<String, dynamic>? ?? {}),
+      ),
       x: (json['x'] as num?)?.toDouble() ?? 0,
       y: (json['y'] as num?)?.toDouble() ?? 0,
       scale: (json['scale'] as num?)?.toDouble() ?? 1.0,
       flipX: json['flipX'] == true,
       talking: json['talking'] != false,
       carMode: json['carMode'] == true,
-      view: parsedView,
-      headPath: json['headPath'] as String?,
-      eyesBlinkPath: json['eyesBlinkPath'] as String?,
-      mouthOpenPath: json['mouthOpenPath'] as String?,
-      mouthClosedPath: json['mouthClosedPath'] as String?,
-      bodyPath: json['bodyPath'] as String?,
-      armLPath: json['armLPath'] as String?,
-      armRPath: json['armRPath'] as String?,
-      legLPath: json['legLPath'] as String?,
-      legRPath: json['legRPath'] as String?,
-      carPath: json['carPath'] as String?,
+      view: view,
     );
   }
 }
@@ -121,23 +156,26 @@ class MyToonStudioApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         useMaterial3: true,
       ),
-      home: const StudioMultiPage(),
+      home: const StudioLibraryPage(),
     );
   }
 }
 
-class StudioMultiPage extends StatefulWidget {
-  const StudioMultiPage({super.key});
+class StudioLibraryPage extends StatefulWidget {
+  const StudioLibraryPage({super.key});
 
   @override
-  State<StudioMultiPage> createState() => _StudioMultiPageState();
+  State<StudioLibraryPage> createState() => _StudioLibraryPageState();
 }
 
-class _StudioMultiPageState extends State<StudioMultiPage> {
-  final List<CharacterSlot> _characters = [
-    CharacterSlot(id: 'c1', name: 'Char 1', x: 0, y: 0),
+class _StudioLibraryPageState extends State<StudioLibraryPage> {
+  final ImagePicker _picker = ImagePicker();
+  final List<SavedCharacter> _library = [
+    SavedCharacter(id: 'base_1', name: 'Hero 1'),
   ];
-  int _selectedIndex = 0;
+  final List<StageActor> _stage = [];
+
+  int _selectedStageIndex = 0;
   int _bgIndex = 0;
   String? _bgImagePath;
   bool _isPlaying = false;
@@ -151,24 +189,215 @@ class _StudioMultiPageState extends State<StudioMultiPage> {
     Color(0xFF7C2D12),
   ];
 
-  CharacterSlot get _active => _characters[_selectedIndex];
+  @override
+  void initState() {
+    super.initState();
+    _loadStudioData();
+    if (_stage.isEmpty) {
+      _stage.add(StageActor(instanceId: 'init_1', character: _library.first));
+    }
+  }
 
-  void _addCharacter() {
-    if (_characters.length >= 5) {
-      _toast('একসাথে সর্বোচ্চ ৫টা ক্যারেক্টার রাখা যাবে।');
+  Future<File> _storageFile() async {
+    final dir = await getApplicationDocumentsDirectory();
+    return File('${dir.path}/my_toon_studio_db.json');
+  }
+
+  Future<void> _saveStudioData() async {
+    final payload = {
+      'bgIndex': _bgIndex,
+      'bgImagePath': _bgImagePath,
+      'library': _library.map((e) => e.toJson()).toList(),
+      'stage': _stage.map((e) => e.toJson()).toList(),
+    };
+    final file = await _storageFile();
+    await file.writeAsString(jsonEncode(payload));
+    _toast('Library & Scene সেভ হয়েছে');
+  }
+
+  Future<void> _loadStudioData() async {
+    final file = await _storageFile();
+    if (!await file.exists()) return;
+    try {
+      final data = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      final lib = (data['library'] as List<dynamic>? ?? [])
+          .map((e) => SavedCharacter.fromJson(e as Map<String, dynamic>))
+          .toList();
+      final stg = (data['stage'] as List<dynamic>? ?? [])
+          .map((e) => StageActor.fromJson(e as Map<String, dynamic>))
+          .toList();
+
+      if (!mounted) return;
+      setState(() {
+        _bgIndex = (data['bgIndex'] as int?) ?? 0;
+        _bgImagePath = data['bgImagePath'] as String?;
+        if (lib.isNotEmpty) {
+          _library
+            ..clear()
+            ..addAll(lib);
+        }
+        if (stg.isNotEmpty) {
+          _stage
+            ..clear()
+            ..addAll(stg.take(5));
+          _selectedStageIndex = 0;
+        }
+      });
+    } catch (_) {}
+  }
+
+  Future<String?> _pickPngFromGallery() async {
+    final XFile? picked = await _picker.pickImage(source: ImageSource.gallery);
+    return picked?.path;
+  }
+
+  Future<void> _openCharacterBuilder({SavedCharacter? existing}) async {
+    final target = existing ??
+        SavedCharacter(
+          id: 'char_${DateTime.now().millisecondsSinceEpoch}',
+          name: 'Character ${_library.length + 1}',
+        );
+    final nameCtrl = TextEditingController(text: target.name);
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheet) {
+            Future<void> pick(String part) async {
+              final path = await _pickPngFromGallery();
+              if (path == null) return;
+              setSheet(() {
+                switch (part) {
+                  case 'head':
+                    target.headPath = path;
+                    break;
+                  case 'eyes_blink':
+                    target.eyesBlinkPath = path;
+                    break;
+                  case 'mouth_open':
+                    target.mouthOpenPath = path;
+                    break;
+                  case 'mouth_closed':
+                    target.mouthClosedPath = path;
+                    break;
+                  case 'body':
+                    target.bodyPath = path;
+                    break;
+                  case 'arm_l':
+                    target.armLPath = path;
+                    break;
+                  case 'arm_r':
+                    target.armRPath = path;
+                    break;
+                  case 'leg_l':
+                    target.legLPath = path;
+                    break;
+                  case 'leg_r':
+                    target.legRPath = path;
+                    break;
+                  case 'car':
+                    target.carPath = path;
+                    break;
+                }
+              });
+            }
+
+            Widget partTile(String title, String key, String? p) => ListTile(
+                  dense: true,
+                  title: Text(title),
+                  subtitle: Text(
+                    p == null ? 'Default shape' : p.split('/').last,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(Icons.photo_library),
+                  onTap: () => pick(key),
+                );
+
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: 14,
+                  right: 14,
+                  top: 14,
+                  bottom: MediaQuery.of(ctx).viewInsets.bottom + 14,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Save Character to Library',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: nameCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Character Name',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      partTile('Head (head.png)', 'head', target.headPath),
+                      partTile('Eyes Blink (eyes_blink.png)', 'eyes_blink', target.eyesBlinkPath),
+                      partTile('Mouth Open (mouth_open.png)', 'mouth_open', target.mouthOpenPath),
+                      partTile('Mouth Closed (mouth_closed.png)', 'mouth_closed', target.mouthClosedPath),
+                      partTile('Body (body.png)', 'body', target.bodyPath),
+                      partTile('Left Arm (arm_l.png)', 'arm_l', target.armLPath),
+                      partTile('Right Arm (arm_r.png)', 'arm_r', target.armRPath),
+                      partTile('Left Leg (leg_l.png)', 'leg_l', target.legLPath),
+                      partTile('Right Leg (leg_r.png)', 'leg_r', target.legRPath),
+                      partTile('Car/Bike (car.png)', 'car', target.carPath),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: () async {
+                            target.name = nameCtrl.text.trim().isEmpty
+                                ? 'Character'
+                                : nameCtrl.text.trim();
+                            setState(() {
+                              final idx = _library.indexWhere((e) => e.id == target.id);
+                              if (idx >= 0) {
+                                _library[idx] = target;
+                              } else {
+                                _library.add(target);
+                              }
+                            });
+                            await _saveStudioData();
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                          icon: const Icon(Icons.save),
+                          label: const Text('Save Character'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _addCharacterToStage(SavedCharacter char) {
+    if (_stage.length >= 5) {
+      _toast('Stage-এ সর্বোচ্চ ৫টা ক্যারেক্টার রাখা যাবে');
       return;
     }
-    final nextNum = _characters.length + 1;
     setState(() {
-      _characters.add(
-        CharacterSlot(
-          id: 'c_${DateTime.now().millisecondsSinceEpoch}',
-          name: 'Char $nextNum',
-          x: (nextNum - 2) * 35.0,
-          y: 0,
+      _stage.add(
+        StageActor(
+          instanceId: 'act_${DateTime.now().millisecondsSinceEpoch}',
+          character: char.copyWithId(char.id),
+          x: (_stage.length - 1) * 24.0,
         ),
       );
-      _selectedIndex = _characters.length - 1;
+      _selectedStageIndex = _stage.length - 1;
     });
   }
 
@@ -182,166 +411,15 @@ class _StudioMultiPageState extends State<StudioMultiPage> {
     _timer = Timer.periodic(const Duration(milliseconds: 90), (_) {
       setState(() {
         _tick++;
-        for (final c in _characters) {
-          if (c.carMode) {
-            c.x += c.flipX ? -4.0 : 4.0;
-            if (c.x > 130) c.x = -130;
-            if (c.x < -130) c.x = 130;
+        for (final actor in _stage) {
+          if (actor.carMode) {
+            actor.x += actor.flipX ? -4.0 : 4.0;
+            if (actor.x > 130) actor.x = -130;
+            if (actor.x < -130) actor.x = 130;
           }
         }
       });
     });
-  }
-
-  Future<String?> _pickPng() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['png'],
-    );
-    return result?.files.single.path;
-  }
-
-  Future<void> _pickBackgroundImage() async {
-    final path = await _pickPng();
-    if (path != null) {
-      setState(() => _bgImagePath = path);
-    }
-  }
-
-  Future<void> _openPartsSheet() async {
-    final c = _active;
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheet) {
-            Future<void> assign(String key) async {
-              final path = await _pickPng();
-              if (path == null) return;
-              setState(() {
-                switch (key) {
-                  case 'head':
-                    c.headPath = path;
-                    break;
-                  case 'eyes_blink':
-                    c.eyesBlinkPath = path;
-                    break;
-                  case 'mouth_open':
-                    c.mouthOpenPath = path;
-                    break;
-                  case 'mouth_closed':
-                    c.mouthClosedPath = path;
-                    break;
-                  case 'body':
-                    c.bodyPath = path;
-                    break;
-                  case 'arm_l':
-                    c.armLPath = path;
-                    break;
-                  case 'arm_r':
-                    c.armRPath = path;
-                    break;
-                  case 'leg_l':
-                    c.legLPath = path;
-                    break;
-                  case 'leg_r':
-                    c.legRPath = path;
-                    break;
-                  case 'car':
-                    c.carPath = path;
-                    break;
-                }
-              });
-              setSheet(() {});
-            }
-
-            Widget row(String label, String key, String? current) {
-              return ListTile(
-                dense: true,
-                title: Text(label),
-                subtitle: Text(
-                  current == null ? 'Fallback shape' : current.split('/').last,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: const Icon(Icons.upload_file),
-                onTap: () => assign(key),
-              );
-            }
-
-            return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${c.name} — PNG Parts Upload',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
-                      ),
-                      row('Head (head.png)', 'head', c.headPath),
-                      row('Eyes Blink (eyes_blink.png)', 'eyes_blink', c.eyesBlinkPath),
-                      row('Mouth Open (mouth_open.png)', 'mouth_open', c.mouthOpenPath),
-                      row('Mouth Closed (mouth_closed.png)', 'mouth_closed', c.mouthClosedPath),
-                      row('Body (body.png)', 'body', c.bodyPath),
-                      row('Left Arm (arm_l.png)', 'arm_l', c.armLPath),
-                      row('Right Arm (arm_r.png)', 'arm_r', c.armRPath),
-                      row('Left Leg (leg_l.png)', 'leg_l', c.legLPath),
-                      row('Right Leg (leg_r.png)', 'leg_r', c.legRPath),
-                      row('Car/Vehicle (car.png)', 'car', c.carPath),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Future<File> _sceneFile() async {
-    final dir = await getApplicationDocumentsDirectory();
-    return File('${dir.path}/my_toon_scene.json');
-  }
-
-  Future<void> _saveScene() async {
-    final payload = {
-      'bgIndex': _bgIndex,
-      'bgImagePath': _bgImagePath,
-      'characters': _characters.map((e) => e.toJson()).toList(),
-    };
-    final file = await _sceneFile();
-    await file.writeAsString(jsonEncode(payload));
-    _toast('Scene saved: ${file.path}');
-  }
-
-  Future<void> _loadScene() async {
-    final file = await _sceneFile();
-    if (!await file.exists()) {
-      _toast('কোনো সেভ করা Scene পাওয়া যায়নি।');
-      return;
-    }
-    final data = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
-    final list = (data['characters'] as List<dynamic>? ?? [])
-        .map((e) => CharacterSlot.fromJson(e as Map<String, dynamic>))
-        .toList();
-    if (list.isEmpty) return;
-
-    setState(() {
-      _bgIndex = (data['bgIndex'] as int?) ?? 0;
-      _bgImagePath = data['bgImagePath'] as String?;
-      _characters
-        ..clear()
-        ..addAll(list.take(5));
-      _selectedIndex = 0;
-    });
-    _toast('Scene loaded!');
   }
 
   void _toast(String msg) {
@@ -357,7 +435,9 @@ class _StudioMultiPageState extends State<StudioMultiPage> {
 
   @override
   Widget build(BuildContext context) {
-    final c = _active;
+    final active = _stage.isNotEmpty
+        ? _stage[_selectedStageIndex.clamp(0, _stage.length - 1)]
+        : null;
     final walkPhase = _isPlaying ? _tick * 0.35 : 0.0;
     final legAngle = math.sin(walkPhase) * 0.45;
     final armAngle = -math.sin(walkPhase) * 0.35;
@@ -369,57 +449,55 @@ class _StudioMultiPageState extends State<StudioMultiPage> {
         title: const Text('My Toon Studio'),
         actions: [
           IconButton(
-            onPressed: _addCharacter,
-            icon: const Icon(Icons.person_add),
-            tooltip: 'Add Character',
+            onPressed: () => _openCharacterBuilder(),
+            icon: const Icon(Icons.person_add_alt_1),
+            tooltip: 'New Character',
           ),
           IconButton(
-            onPressed: _pickBackgroundImage,
+            onPressed: () async {
+              final p = await _pickPngFromGallery();
+              if (p != null) setState(() => _bgImagePath = p);
+            },
             icon: const Icon(Icons.image),
             tooltip: 'BG PNG',
           ),
           IconButton(
-            onPressed: () =>
-                setState(() => _bgIndex = (_bgIndex + 1) % _bgColors.length),
+            onPressed: () => setState(() => _bgIndex = (_bgIndex + 1) % _bgColors.length),
             icon: const Icon(Icons.wallpaper),
             tooltip: 'BG Color',
           ),
           IconButton(
-            onPressed: _saveScene,
+            onPressed: _saveStudioData,
             icon: const Icon(Icons.save),
-            tooltip: 'Save JSON',
-          ),
-          IconButton(
-            onPressed: _loadScene,
-            icon: const Icon(Icons.folder_open),
-            tooltip: 'Load JSON',
+            tooltip: 'Save All',
           ),
         ],
       ),
       body: Column(
         children: [
-          // Character Tabs (up to 5)
+          // Saved Character Library Strip
           SizedBox(
-            height: 40,
+            height: 46,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              itemCount: _characters.length,
+              itemCount: _library.length,
               itemBuilder: (ctx, i) {
-                final selected = i == _selectedIndex;
+                final c = _library[i];
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: ChoiceChip(
-                    label: Text(_characters[i].name),
-                    selected: selected,
-                    onSelected: (_) => setState(() => _selectedIndex = i),
+                  child: ActionChip(
+                    avatar: const Icon(Icons.add, size: 16),
+                    label: Text(c.name),
+                    onPressed: () => _addCharacterToStage(c),
+                    onLongPress: () => _openCharacterBuilder(existing: c),
                   ),
                 );
               },
             ),
           ),
 
-          // Stage
+          // Animation Stage
           Expanded(
             child: Container(
               margin: const EdgeInsets.all(10),
@@ -436,92 +514,66 @@ class _StudioMultiPageState extends State<StudioMultiPage> {
               ),
               child: Stack(
                 children: [
-                  for (int i = 0; i < _characters.length; i++)
-                    _buildCharacterWidget(
-                      slot: _characters[i],
-                      index: i,
-                      legAngle: legAngle,
-                      armAngle: armAngle,
-                      bodyBob: bodyBob,
-                      isBlinking: isBlinking,
-                    ),
+                  for (int i = 0; i < _stage.length; i++)
+                    _buildActor(_stage[i], i, legAngle, armAngle, bodyBob, isBlinking),
                 ],
               ),
             ),
           ),
 
-          // Size Slider
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                const Text('Size'),
-                Expanded(
-                  child: Slider(
-                    value: c.scale,
-                    min: 0.5,
-                    max: 1.5,
-                    onChanged: (v) => setState(() => c.scale = v),
+          if (active != null) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Text(active.character.name),
+                  Expanded(
+                    child: Slider(
+                      value: active.scale,
+                      min: 0.5,
+                      max: 1.5,
+                      onChanged: (v) => setState(() => active.scale = v),
+                    ),
                   ),
+                  Text('${(active.scale * 100).round()}%'),
+                ],
+              ),
+            ),
+            Wrap(
+              spacing: 6,
+              children: [
+                OutlinedButton(
+                  onPressed: () => _openCharacterBuilder(existing: active.character),
+                  child: const Text('Edit Parts'),
                 ),
-                Text('${(c.scale * 100).round()}%'),
+                FilterChip(
+                  selected: active.talking,
+                  label: const Text('Lip-Sync'),
+                  onSelected: (v) => setState(() => active.talking = v),
+                ),
+                FilterChip(
+                  selected: active.carMode,
+                  label: const Text('Car'),
+                  onSelected: (v) => setState(() => active.carMode = v),
+                ),
+                OutlinedButton(
+                  onPressed: () => setState(() => active.flipX = !active.flipX),
+                  child: const Text('Flip'),
+                ),
               ],
             ),
-          ),
-
-          // Controls
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            alignment: WrapAlignment.center,
-            children: [
-              OutlinedButton.icon(
-                onPressed: _openPartsSheet,
-                icon: const Icon(Icons.upload_file),
-                label: const Text('Upload PNGs'),
-              ),
-              FilterChip(
-                selected: c.talking,
-                label: const Text('Lip-Sync'),
-                onSelected: (v) => setState(() => c.talking = v),
-              ),
-              FilterChip(
-                selected: c.carMode,
-                label: const Text('Car'),
-                onSelected: (v) => setState(() => c.carMode = v),
-              ),
-              OutlinedButton(
-                onPressed: () => setState(() => c.flipX = !c.flipX),
-                child: const Text('Flip'),
-              ),
-            ],
-          ),
+          ],
 
           const SizedBox(height: 6),
-
-          // Play / Pause + 4K Note
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: FilledButton.icon(
-                    onPressed: _togglePlay,
-                    icon: Icon(_isPlaying ? Icons.pause : Icons.play_arrow),
-                    label: Text(_isPlaying ? 'Pause' : 'Play'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => _toast(
-                      'Scene JSON সেভ হয়; 4K MP4-এর জন্য পরের ধাপে FFmpeg লাগবে।',
-                    ),
-                    child: const Text('4K Info'),
-                  ),
-                ),
-              ],
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _togglePlay,
+                icon: Icon(_isPlaying ? Icons.pause : Icons.play_arrow),
+                label: Text(_isPlaying ? 'Pause Animation' : 'Play Animation'),
+              ),
             ),
           ),
         ],
@@ -529,110 +581,47 @@ class _StudioMultiPageState extends State<StudioMultiPage> {
     );
   }
 
-  Widget _buildCharacterWidget({
-    required CharacterSlot slot,
-    required int index,
-    required double legAngle,
-    required double armAngle,
-    required double bodyBob,
-    required bool isBlinking,
-  }) {
+  Widget _buildActor(
+    StageActor actor,
+    int index,
+    double legAngle,
+    double armAngle,
+    double bodyBob,
+    bool isBlinking,
+  ) {
+    final c = actor.character;
     final isMouthOpen = _isPlaying &&
-        slot.talking &&
-        (slot.view != CharacterView.back) &&
+        actor.talking &&
+        (actor.view != CharacterView.back) &&
         (_tick % 4 < 2);
 
     return Positioned(
-      left: 120 + slot.x,
-      top: 90 + slot.y,
+      left: 110 + actor.x,
+      top: 85 + actor.y,
       child: GestureDetector(
-        onTap: () => setState(() => _selectedIndex = index),
-        onPanUpdate: (details) {
+        onTap: () => setState(() => _selectedStageIndex = index),
+        onPanUpdate: (d) {
           setState(() {
-            _selectedIndex = index;
-            slot.x += details.delta.dx;
-            slot.y += details.delta.dy;
+            _selectedStageIndex = index;
+            actor.x += d.delta.dx;
+            actor.y += d.delta.dy;
           });
         },
         child: Transform.scale(
-          scale: slot.scale,
+          scale: actor.scale,
           child: Transform.flip(
-            flipX: slot.flipX,
+            flipX: actor.flipX,
             child: Stack(
               alignment: Alignment.center,
               clipBehavior: Clip.none,
               children: [
                 Transform.translate(
-                  offset: Offset(0, bodyBob - (slot.carMode ? 24 : 0)),
+                  offset: Offset(0, bodyBob - (actor.carMode ? 24 : 0)),
                   child: SizedBox(
-                    width: 170,
-                    height: 230,
+                    width: 165,
+                    height: 225,
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
                         Positioned(
-                          top: 84,
-                          left: 26,
-                          child: Transform.rotate(
-                            angle: -armAngle,
-                            alignment: Alignment.topCenter,
-                            child: _FileOrBox(
-                              path: slot.armLPath,
-                              w: 24,
-                              h: 66,
-                              color: Colors.deepPurple,
-                              label: 'L',
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: 12,
-                          left: 52,
-                          child: Transform.rotate(
-                            angle: legAngle,
-                            alignment: Alignment.topCenter,
-                            child: _FileOrBox(
-                              path: slot.legLPath,
-                              w: 26,
-                              h: 72,
-                              color: Colors.blueGrey.shade700,
-                              label: 'L',
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: 12,
-                          right: 52,
-                          child: Transform.rotate(
-                            angle: -legAngle,
-                            alignment: Alignment.topCenter,
-                            child: _FileOrBox(
-                              path: slot.legRPath,
-                              w: 26,
-                              h: 72,
-                              color: Colors.blueGrey.shade900,
-                              label: 'R',
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          top: 76,
-                          child: _FileOrBox(
-                            path: slot.bodyPath,
-                            w: 84,
-                            h: 84,
-                            color: Colors.deepPurple,
-                            label: slot.name,
-                          ),
-                        ),
-                        Positioned(
-                          top: 84,
-                          right: 26,
-                          child: Transform.rotate(
-                            angle: armAngle,
-                            alignment: Alignment.topCenter,
-                            child: _FileOrBox(
-                              path: slot.armRPath,
-                              w: 24,
-                              h: 66,
-                      
+                    
