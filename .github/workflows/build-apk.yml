@@ -8,6 +8,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_SDK_ROOT: /tmp/android-sdk
+      ANDROID_HOME: /tmp/android-sdk
     steps:
       - uses: actions/checkout@v4
 
@@ -43,21 +46,21 @@ jobs:
               if 'android.suppressUnsupportedCompileSdk' not in txt:
                   txt += '\nandroid.suppressUnsupportedCompileSdk=34,35\n'
               props.write_text(txt, encoding='utf-8')
+
+          Path('android/local.properties').write_text('sdk.dir=/tmp/android-sdk\n', encoding='utf-8')
           EOF
 
-      - run: flutter pub get
-
-      - name: Install clean Android SDK 35
+      - name: Install clean Android SDK 35 in /tmp
         run: |
           set -e
-          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          mkdir -p "$SDK_ROOT/cmdline-tools"
-          curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdtools.zip
+          mkdir -p /tmp/android-sdk/cmdline-tools
+          curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdtools.zip
           unzip -qo /tmp/cmdtools.zip -d /tmp/cmdtools
-          rm -rf "$SDK_ROOT/cmdline-tools/latest"
-          mv /tmp/cmdtools/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
-          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null
-          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
+          mv /tmp/cmdtools/cmdline-tools /tmp/android-sdk/cmdline-tools/latest
+          yes | /tmp/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=/tmp/android-sdk --licenses >/dev/null
+          /tmp/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=/tmp/android-sdk "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - run: flutter pub get
 
       - run: flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
 
