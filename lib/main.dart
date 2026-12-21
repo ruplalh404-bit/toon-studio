@@ -32,7 +32,7 @@ class MyToonStudioApp extends StatelessWidget {
 class StudioLayer {
   String id;
   String name;
-  String kind; // 'bg', 'character', 'prop'
+  String kind;
   String? imagePath;
   double x;
   double y;
@@ -128,7 +128,7 @@ class StudioProject {
   String name;
   DateTime createdAt;
   DateTime updatedAt;
-  String aspectRatio; // '16:9', '9:16', '1:1'
+  String aspectRatio;
   int fps;
   List<StudioScene> scenes;
 
@@ -407,7 +407,7 @@ class _StudioEditorScreenState extends State<StudioEditorScreen> {
   final ImagePicker _picker = ImagePicker();
   int _sceneIndex = 0;
   int? _selectedLayerIndex;
-  int _bottomTab = 0; // 0:Characters, 1:Assets, 2:Scenes, 3:Properties, 4:Animations, 5:Color, 6:Settings
+  int _bottomTab = 0;
 
   bool _isPlaying = false;
   double _playTime = 0;
@@ -545,7 +545,6 @@ class _StudioEditorScreenState extends State<StudioEditorScreen> {
       ),
       body: Column(
         children: [
-          // Canvas area
           Container(
             color: Colors.black,
             padding: const EdgeInsets.all(8),
@@ -593,4 +592,6 @@ class _StudioEditorScreenState extends State<StudioEditorScreen> {
                                                       ? Border.all(color: Colors.amber, width: 2)
                                                       : null,
                                                 ),
-                                                child: _scene.layers[i].imagePa
+                                                child: _scene.layers[i].imagePath != null
+                                                    ? Image.file(
+                                                        File(_scene.layers[i].imagePath
