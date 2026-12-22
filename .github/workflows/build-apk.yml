@@ -1,69 +1,32 @@
-name: Build APK Simple
-
-on:
-  push:
-    branches: [ main ]
-  workflow_dispatch:
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.24.5'
-          channel: 'stable'
-
-      - name: Clean & create Android project
-        run: |
-          rm -rf android
-          flutter create --platforms=android --project-name my_toon_studio --org com.mytoonstudio --android-language kotlin .
-
       - name: Configure SDK 35, permissions & MainActivity
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
 
+          # 1) App build.gradle / build.gradle.kts -> SDK 35
           for gradle_path in [Path("android/app/build.gradle"), Path("android/app/build.gradle.kts")]:
               if gradle_path.exists():
                   txt = gradle_path.read_text()
-                  txt = re.sub(r"compileSdk\s*=?\s*flutter\.compileSdkVersion", "compileSdk = 35" if gradle_path.suffix == ".kts" else "compileSdk 35", txt)
-                  txt = re.sub(r"targetSdk\s*=?\s*flutter\.targetSdkVersion", "targetSdk = 35" if gradle_path.suffix == ".kts" else "targetSdk 35", txt)
-                  txt = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 35", txt)
+                  if gradle_path.suffix == ".kts":
+                      txt = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 35", txt)
+                      txt = re.sub(r"targetSdk\s*=\s*flutter\.targetSdkVersion", "targetSdk = 35", txt)
+                  else:
+                      txt = re.sub(r"compileSdk\s+flutter\.compileSdkVersion", "compileSdk 35", txt)
+                      txt = re.sub(r"targetSdk\s+flutter\.targetSdkVersion", "targetSdk 35", txt)
+                      txt = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 35", txt)
                   gradle_path.write_text(txt)
 
-          # Force compileSdk 35 on library plugins like :gal if needed
-          root_gradle = Path("android/build.gradle")
-          if root_gradle.exists():
-              rtxt = root_gradle.read_text()
-              hook = """
-          subprojects { sub ->
-              afterEvaluate {
-                  if (sub.hasProperty('android')) {
-                      sub.android {
-                          if (compileSdkVersion == null) {
-                              compileSdkVersion 35
-                          }
-                      }
-                  }
-              }
-          }
-          """
-              if "subprojects { sub ->" not in rtxt:
-                  root_gradle.write_text(rtxt + "\n" + hook)
+          # 2) Patch cached :gal plugin build.gradle if present (avoids afterEvaluate crash)
+          pub_cache = Path.home() / ".pub-cache/hosted/pub.dev"
+          if pub_cache.exists():
+              for gal_gradle in pub_cache.glob("gal-*/android/build.gradle"):
+                  gtxt = gal_gradle.read_text()
+                  gtxt = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 35", gtxt)
+                  gtxt = re.sub(r"compileSdk\s+flutter\.compileSdkVersion", "compileSdk 35", gtxt)
+                  gal_gradle.write_text(gtxt)
 
+          # 3) AndroidManifest permissions
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           if manifest.exists():
               mtxt = manifest.read_text()
@@ -75,6 +38,7 @@ jobs:
                   mtxt = mtxt.replace("</manifest>", perms + "</manifest>")
                   manifest.write_text(mtxt)
 
+          # 4) MainActivity.kt with MediaCodec/MediaMuxer MP4 export
           kt_path = Path("android/app/src/main/kotlin/com/mytoonstudio/my_toon_studio/MainActivity.kt")
           kt_path.parent.mkdir(parents=True, exist_ok=True)
           kt_path.write_text(
@@ -194,16 +158,4 @@ jobs:
               '}\n'
           )
           PY
-
-      - name: Get dependencies
-        run: flutter pub get
-
-      - name: Build release APK
-        run: flutter build apk --release --target-platform android-arm64
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: my-toon-studio-arm64-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
           
