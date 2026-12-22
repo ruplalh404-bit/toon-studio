@@ -1,9 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'package:audioplayers/audioplayers.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:gal/gal.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 
 void main() => runApp(const MyToonStudioApp());
 
@@ -14,6 +21,7 @@ class StudioActor {
   final String id;
   String name;
   String category;
+  String? imagePath;
   CharacterView view = CharacterView.front;
   bool lipSync = true;
   bool carMode = false;
@@ -42,10 +50,10 @@ class StudioActor {
   double rimWidth = 3;
   double rimSoftness = 8;
 
-  StudioActor(this.id, this.name, {this.category = 'Humans'});
+  StudioActor(this.id, this.name, {this.category = 'Humans', this.imagePath});
 
   StudioActor copy(String newId) {
-    final c = StudioActor(newId, '$name+', category: category);
+    final c = StudioActor(newId, '$name+', category: category, imagePath: imagePath);
     c
       ..view = view
       ..lipSync = lipSync
@@ -78,6 +86,7 @@ class StudioActor {
         'id': id,
         'name': name,
         'category': category,
+        'imagePath': imagePath,
         'view': view.name,
         'posX': posX,
         'posY': posY,
@@ -105,7 +114,12 @@ class StudioHome extends StatefulWidget {
 }
 
 class _StudioHomeState extends State<StudioHome> {
+  static const _exporterChannel = MethodChannel('com.mytoonstudio/exporter');
+
   final GlobalKey _stageKey = GlobalKey();
+  final ImagePicker _picker = ImagePicker();
+  final AudioPlayer _player = AudioPlayer();
+
   StudioTab _tab = StudioTab.characters;
   final List<StudioActor> _library = [
     StudioActor('l1', 'Hero', category: 'Humans'),
@@ -115,6 +129,7 @@ class _StudioHomeState extends State<StudioHome> {
   final List<StudioActor> _stage = [StudioActor('a1', 'Actor 1')];
   int _selected = 0;
 
+  String? _bgImagePath;
   int _bgIndex = 0;
   int _fps = 30;
   int _frame = 0;
@@ -122,11 +137,13 @@ class _StudioHomeState extends State<StudioHome> {
   String _vfx = 'None';
   String _overlay = 'None';
   String _transition = 'Cut';
-  String _audio = 'voice_bn.mp3';
+  String? _audioPath;
+  String _audioLabel = 'None';
   double _volume = 0.8;
-  String _preset = '4K (3840x2160)';
-  String _jsonCache = '';
+  String _preset = '1080p (1920x1080)';
+  String _lastSavedPath = '';
   bool _playing = false;
+  bool _renderingMp4 = false;
   Timer? _timer;
 
   static const _bgs = [
@@ -138,11 +155,53 @@ class _StudioHomeState extends State<StudioHome> {
 
   StudioActor get _actor => _stage[_selected.clamp(0, _stage.length - 1)];
 
-  void _togglePlay() {
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _pickCharacterPng() async {
+    final file = await _picker.pickImage(source: ImageSource.gallery);
+    if (file == null) return;
+    setState(() {
+      _actor.imagePath = file.path;
+      _library.add(StudioActor('lib_${DateTime.now().millisecondsSinceEpoch}', file.name, imagePath: file.path));
+    });
+    _toast('Character PNG loaded');
+  }
+
+  Future<void> _pickBgPng() async {
+    final file = await _picker.pickImage(source: ImageSource.gallery);
+    if (file == null) return;
+    setState(() => _bgImagePath = file.path);
+    _toast('Background PNG loaded');
+  }
+
+  Future<void> _pickAudio() async {
+    final res = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['mp3', 'wav', 'm4a', 'ogg'],
+    );
+    final path = res?.files.single.path;
+    if (path == null) return;
+    await _player.setVolume(_volume);
+    setState(() {
+      _audioPath = path;
+      _audioLabel = res!.files.single.name;
+    });
+    _toast('Audio loaded: $_audioLabel');
+  }
+
+  Future<void> _togglePlay() async {
     if (_playing) {
       _timer?.cancel();
+      await _player.pause();
       setState(() => _playing = false);
       return;
+    }
+    if (_audioPath != null) {
+      await _player.setVolume(_volume);
+      await _player.play(DeviceFileSource(_audioPath!));
     }
     setState(() => _playing = true);
     _timer = Timer.periodic(Duration(milliseconds: (1000 / _fps).round().clamp(16, 100)), (_) {
@@ -159,36 +218,110 @@ class _StudioHomeState extends State<StudioHome> {
     });
   }
 
-  Future<void> _snapshot() async {
-    final b = _stageKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-    if (b == null) return;
-    final img = await b.toImage(pixelRatio: 2);
-    final data = await img.toByteData(format: ui.ImageByteFormat.png);
-    if (data != null && mounted) {
-      setState(() => _shots++);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Snapshot #$_shots (${data.lengthInBytes} B)')),
-      );
+  (int, int) _sizeForPreset() {
+    if (_preset.startsWith('4K')) return (1920, 1080); // safe MediaCodec cap on phones
+    if (_preset.startsWith('2K')) return (1600, 900);
+    return (1280, 720);
+  }
+
+  Future<void> _snapshotToGallery() async {
+    try {
+      final b = _stageKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (b == null) return;
+      final img = await b.toImage(pixelRatio: 2.5);
+      final data = await img.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) return;
+      final dir = await getTemporaryDirectory();
+      final out = File('${dir.path}/toon_snap_${DateTime.now().millisecondsSinceEpoch}.png');
+      await out.writeAsBytes(data.buffer.asUint8List());
+      await Gal.putImage(out.path, album: 'MyToonStudio');
+      setState(() {
+        _shots++;
+        _lastSavedPath = 'Gallery/MyToonStudio/${out.uri.pathSegments.last}';
+      });
+      _toast('PNG saved to Gallery');
+    } catch (e) {
+      _toast('Gallery save failed: $e');
     }
   }
 
-  void _saveJson() {
-    setState(() => _jsonCache = jsonEncode({
-          'fps': _fps,
-          'frame': _frame,
-          'vfx': _vfx,
-          'overlay': _overlay,
-          'transition': _transition,
-          'audio': _audio,
-          'preset': _preset,
-          'actors': _stage.map((e) => e.toJson()).toList(),
-        }));
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Scene JSON saved')));
+  Future<void> _exportMp4() async {
+    if (_renderingMp4) return;
+    setState(() {
+      _renderingMp4 = true;
+      _playing = true;
+    });
+    try {
+      final b = _stageKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (b == null) return;
+      final dir = await getTemporaryDirectory();
+      final framePaths = <String>[];
+      const count = 45; // ~1.5s at 30 FPS for quick mobile render
+      for (int i = 0; i < count; i++) {
+        setState(() {
+          _frame = (_frame + 1) % 300;
+          for (final a in _stage) {
+            if (a.pathMotion || a.carMode) {
+              a.posX += (a.flipLR ? -1.4 : 1.4) * a.speed;
+              if (a.posX > 110) a.posX = -110;
+              if (a.posX < -110) a.posX = 110;
+            }
+          }
+        });
+        await WidgetsBinding.instance.endOfFrame;
+        final img = await b.toImage(pixelRatio: 1.5);
+        final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+        if (bytes != null) {
+          final f = File('${dir.path}/frame_${i.toString().padLeft(3, '0')}.png');
+          await f.writeAsBytes(bytes.buffer.asUint8List());
+          framePaths.add(f.path);
+        }
+      }
+      final (w, h) = _sizeForPreset();
+      final saved = await _exporterChannel.invokeMethod<String>('exportMp4', {
+        'frames': framePaths,
+        'fps': _fps,
+        'width': w,
+        'height': h,
+      });
+      setState(() => _lastSavedPath = saved ?? 'Movies/MyToonStudio');
+      _toast('MP4 exported: $_lastSavedPath');
+    } catch (e) {
+      _toast('MP4 export failed: $e');
+    } finally {
+      setState(() {
+        _renderingMp4 = false;
+        _playing = false;
+      });
+    }
+  }
+
+  Future<void> _saveJson() async {
+    try {
+      final dir = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
+      final file = File('${dir.path}/toon_scene_${DateTime.now().millisecondsSinceEpoch}.json');
+      await file.writeAsString(jsonEncode({
+        'fps': _fps,
+        'frame': _frame,
+        'bgImagePath': _bgImagePath,
+        'audioPath': _audioPath,
+        'vfx': _vfx,
+        'overlay': _overlay,
+        'transition': _transition,
+        'preset': _preset,
+        'actors': _stage.map((e) => e.toJson()).toList(),
+      }));
+      setState(() => _lastSavedPath = file.path);
+      _toast('JSON saved');
+    } catch (e) {
+      _toast('JSON save failed: $e');
+    }
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _player.dispose();
     super.dispose();
   }
 
@@ -206,8 +339,8 @@ class _StudioHomeState extends State<StudioHome> {
       appBar: AppBar(
         title: const Text('My Toon Studio'),
         actions: [
-          IconButton(onPressed: () => setState(() => _bgIndex = (_bgIndex + 1) % _bgs.length), icon: const Icon(Icons.wallpaper)),
-          IconButton(onPressed: _snapshot, icon: const Icon(Icons.hd)),
+          IconButton(onPressed: _pickBgPng, icon: const Icon(Icons.wallpaper)),
+          IconButton(onPressed: _snapshotToGallery, icon: const Icon(Icons.hd)),
           IconButton(onPressed: _saveJson, icon: const Icon(Icons.save)),
         ],
       ),
@@ -239,12 +372,15 @@ class _StudioHomeState extends State<StudioHome> {
                 margin: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: a.chromaKey ? Colors.green.withOpacity(0.35) : _bgs[_bgIndex],
+                  image: _bgImagePath != null
+                      ? DecorationImage(image: FileImage(File(_bgImagePath!)), fit: BoxFit.cover)
+                      : null,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: Colors.black26),
                 ),
                 child: Stack(
                   children: [
-                    Positioned(top: 6, left: 10, child: Text('$_fps FPS | F:$_frame/300 | $_vfx')),
+                    Positioned(top: 6, left: 10, child: Text('$_fps FPS | F:$_frame/300 | $_audioLabel')),
                     for (int i = 0; i < _stage.length; i++) _actorWidget(_stage[i], i, leg, arm, bob, blink, mouth),
                   ],
                 ),
@@ -263,9 +399,9 @@ class _StudioHomeState extends State<StudioHome> {
             child: SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: _togglePlay,
+                onPressed: _renderingMp4 ? null : _togglePlay,
                 icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
-                label: Text(_playing ? 'Pause' : 'Play ($_fps FPS)'),
+                label: Text(_renderingMp4 ? 'Rendering MP4...' : (_playing ? 'Pause' : 'Play ($_fps FPS)')),
               ),
             ),
           ),
@@ -291,6 +427,7 @@ class _StudioHomeState extends State<StudioHome> {
             Wrap(
               spacing: 6,
               children: [
+                ActionChip(avatar: const Icon(Icons.add_photo_alternate, size: 16), label: const Text('PNG Gallery'), onPressed: _pickCharacterPng),
                 FilterChip(label: const Text('Lip-Sync'), selected: a.lipSync, onSelected: (v) => setState(() => a.lipSync = v)),
                 FilterChip(label: const Text('Car'), selected: a.carMode, onSelected: (v) => setState(() => a.carMode = v)),
                 FilterChip(label: const Text('Flip L/R'), selected: a.flipLR, onSelected: (v) => setState(() => a.flipLR = v)),
@@ -320,6 +457,14 @@ class _StudioHomeState extends State<StudioHome> {
         return Wrap(
           spacing: 6,
           children: [
+            ActionChip(label: const Text('BG PNG'), onPressed: _pickBgPng),
+            ActionChip(
+              label: const Text('Clear BG'),
+              onPressed: () => setState(() {
+                _bgImagePath = null;
+                _bgIndex = (_bgIndex + 1) % _bgs.length;
+              }),
+            ),
             for (final x in ['Cut', 'Fade', 'Slide'])
               ChoiceChip(label: Text('Tr:$x'), selected: _transition == x, onSelected: (_) => setState(() => _transition = x)),
             for (final x in ['None', 'Glow', 'Shake'])
@@ -359,15 +504,14 @@ class _StudioHomeState extends State<StudioHome> {
         );
       case StudioTab.audio:
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final t in ['voice_bn.mp3', 'bgm_horror.wav', 'sfx_car.mp3'])
-                  ChoiceChip(label: Text(t), selected: _audio == t, onSelected: (_) => setState(() => _audio = t)),
-              ],
-            ),
-            _slider('Volume', _volume, 0, 1, (v) => _volume = v),
+            FilledButton.icon(onPressed: _pickAudio, icon: const Icon(Icons.audiotrack), label: const Text('Pick MP3 / WAV')),
+            Text('Selected: $_audioLabel', style: const TextStyle(fontSize: 12)),
+            _slider('Volume', _volume, 0, 1, (v) async {
+              _volume = v;
+              await _player.setVolume(v);
+            }),
           ],
         );
       case StudioTab.timeline:
@@ -390,7 +534,7 @@ class _StudioHomeState extends State<StudioHome> {
             Wrap(
               spacing: 6,
               children: [
-                for (final p in ['1080p', '2K (2560x1440)', '4K (3840x2160)'])
+                for (final p in ['720p (1280x720)', '2K Preset', '4K Preset'])
                   ChoiceChip(label: Text(p), selected: _preset == p, onSelected: (_) => setState(() => _preset = p)),
               ],
             ),
@@ -398,11 +542,17 @@ class _StudioHomeState extends State<StudioHome> {
             Wrap(
               spacing: 8,
               children: [
-                FilledButton.icon(onPressed: _saveJson, icon: const Icon(Icons.save), label: const Text('Save JSON')),
-                OutlinedButton.icon(onPressed: _snapshot, icon: const Icon(Icons.download), label: Text('Snapshot ($_shots)')),
+                FilledButton.icon(
+                  onPressed: _renderingMp4 ? null : _exportMp4,
+                  icon: const Icon(Icons.movie_creation),
+                  label: Text(_renderingMp4 ? 'Rendering...' : 'Export MP4'),
+                ),
+                OutlinedButton.icon(onPressed: _snapshotToGallery, icon: const Icon(Icons.photo_library), label: Text('PNG ($_shots)')),
+                OutlinedButton.icon(onPressed: _saveJson, icon: const Icon(Icons.save), label: const Text('JSON')),
               ],
             ),
-            if (_jsonCache.isNotEmpty) Text('JSON: ${_jsonCache.length} chars', style: const TextStyle(fontSize: 11)),
+            if (_lastSavedPath.isNotEmpty) Text('Saved: $_lastSavedPath', style: const TextStyle(fontSize: 11)),
+            const Text('MP4 saves to Movies/MyToonStudio (video-only H.264 stream).', style: TextStyle(fontSize: 11)),
           ],
         );
     }
@@ -410,106 +560,4 @@ class _StudioHomeState extends State<StudioHome> {
 
   Widget _slider(String label, double val, double min, double max, void Function(double) cb) => Row(
         children: [
-          SizedBox(width: 82, child: Text(label, style: const TextStyle(fontSize: 12))),
-          Expanded(child: Slider(value: val.clamp(min, max), min: min, max: max, onChanged: (v) => setState(() => cb(v)))),
-          SizedBox(width: 40, child: Text(val.toStringAsFixed(1), style: const TextStyle(fontSize: 11))),
-        ],
-      );
-
-  Widget _actorWidget(StudioActor a, int i, double leg, double arm, double bob, bool blink, bool mouth) => Positioned(
-        left: 110 + a.posX,
-        top: 72 + a.posY,
-        child: GestureDetector(
-          onTap: () => setState(() => _selected = i),
-          onPanUpdate: (d) => setState(() {
-            _selected = i;
-            a.posX += d.delta.dx;
-            a.posY += d.delta.dy;
-          }),
-          child: Opacity(
-            opacity: a.opacity.clamp(0, 1),
-            child: ImageFiltered(
-              imageFilter: ui.ImageFilter.blur(sigmaX: a.blur, sigmaY: a.blur),
-              child: Transform.rotate(
-                angle: a.rotationDeg * math.pi / 180,
-                child: Transform.scale(
-                  scaleX: a.flipLR ? -a.scaleX : a.scaleX,
-                  scaleY: a.scaleY,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    clipBehavior: Clip.none,
-                    children: [
-                      Positioned(
-                        bottom: -a.shadowY,
-                        left: a.shadowX,
-                        child: Container(
-                          width: 86 * a.shadowSize,
-                          height: 16 * a.shadowSize,
-                          decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(a.shadowOpacity.clamp(0, 1)),
-                            borderRadius: BorderRadius.circular(30),
-                          ),
-                        ),
-                      ),
-                      Transform.translate(
-                        offset: Offset(0, bob - (a.carMode ? 18 : 0)),
-                        child: Container(
-                          width: 140,
-                          height: 190,
-                          decoration: a.rimIntensity > 0
-                              ? BoxDecoration(
-                                  borderRadius: BorderRadius.circular(16),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.lightBlueAccent.withOpacity(a.rimIntensity.clamp(0, 1)),
-                                      blurRadius: a.rimSoftness,
-                                      spreadRadius: a.rimWidth * 0.4,
-                                    ),
-                                  ],
-                                )
-                              : null,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              if (a.view != CharacterView.side) ...[
-                                Positioned(top: 72, left: 16, child: Transform.rotate(angle: -arm, alignment: Alignment.topCenter, child: _box(22, 58, Colors.indigo, 'L'))),
-                                Positioned(top: 72, right: 16, child: Transform.rotate(angle: arm, alignment: Alignment.topCenter, child: _box(22, 58, Colors.indigo, 'R'))),
-                              ],
-                              Positioned(bottom: 8, left: 40, child: Transform.rotate(angle: leg, alignment: Alignment.topCenter, child: _box(24, 62, Colors.blueGrey, 'L'))),
-                              Positioned(bottom: 8, right: 40, child: Transform.rotate(angle: -leg, alignment: Alignment.topCenter, child: _box(24, 62, Colors.blueGrey.shade800, 'R'))),
-                              Positioned(top: 64, child: _box(a.view == CharacterView.side ? 46 : 74, 72, Colors.deepPurple, a.view.name.toUpperCase())),
-                              Positioned(
-                                top: 4,
-                                child: Stack(
-                                  alignment: Alignment.center,
-                                  children: [
-                                    _box(66, 60, Colors.amber.shade300, 'HEAD', dark: true),
-                                    if (a.view != CharacterView.back) ...[
-                                      Positioned(top: 14, child: Text(blink ? '--' : 'o o', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold))),
-                                      Positioned(bottom: 8, child: Text(mouth ? 'O' : '-', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold))),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (a.carMode) Positioned(bottom: -6, child: _box(180, 50, Colors.redAccent, 'CAR')),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-
-  Widget _box(double w, double h, Color c, String t, {bool dark = false}) => Container(
-        width: w,
-        height: h,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.black, width: 2)),
-        child: Text(t, style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: dark ? Colors.black : Colors.white)),
-      );
-}
+          SizedBo
