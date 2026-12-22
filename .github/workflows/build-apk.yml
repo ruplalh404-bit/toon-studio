@@ -30,6 +30,171 @@ jobs:
           rm -rf android
           flutter create --platforms=android --project-name my_toon_studio --org com.mytoonstudio --android-language kotlin .
 
+      - name: Configure SDK 35, permissions & MainActivity
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          for gradle_path in [Path("android/app/build.gradle"), Path("android/app/build.gradle.kts")]:
+              if gradle_path.exists():
+                  txt = gradle_path.read_text()
+                  txt = re.sub(r"compileSdk\s*=?\s*flutter\.compileSdkVersion", "compileSdk = 35" if gradle_path.suffix == ".kts" else "compileSdk 35", txt)
+                  txt = re.sub(r"targetSdk\s*=?\s*flutter\.targetSdkVersion", "targetSdk = 35" if gradle_path.suffix == ".kts" else "targetSdk 35", txt)
+                  txt = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 35", txt)
+                  gradle_path.write_text(txt)
+
+          # Force compileSdk 35 on library plugins like :gal if needed
+          root_gradle = Path("android/build.gradle")
+          if root_gradle.exists():
+              rtxt = root_gradle.read_text()
+              hook = """
+          subprojects { sub ->
+              afterEvaluate {
+                  if (sub.hasProperty('android')) {
+                      sub.android {
+                          if (compileSdkVersion == null) {
+                              compileSdkVersion 35
+                          }
+                      }
+                  }
+              }
+          }
+          """
+              if "subprojects { sub ->" not in rtxt:
+                  root_gradle.write_text(rtxt + "\n" + hook)
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if manifest.exists():
+              mtxt = manifest.read_text()
+              perms = (
+                  '    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n'
+                  '    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>\n'
+              )
+              if "READ_MEDIA_IMAGES" not in mtxt and "</manifest>" in mtxt:
+                  mtxt = mtxt.replace("</manifest>", perms + "</manifest>")
+                  manifest.write_text(mtxt)
+
+          kt_path = Path("android/app/src/main/kotlin/com/mytoonstudio/my_toon_studio/MainActivity.kt")
+          kt_path.parent.mkdir(parents=True, exist_ok=True)
+          kt_path.write_text(
+              'package com.mytoonstudio.my_toon_studio\n\n'
+              'import android.content.ContentValues\n'
+              'import android.graphics.Bitmap\n'
+              'import android.graphics.BitmapFactory\n'
+              'import android.media.MediaCodec\n'
+              'import android.media.MediaCodecInfo\n'
+              'import android.media.MediaFormat\n'
+              'import android.media.MediaMuxer\n'
+              'import android.os.Build\n'
+              'import android.os.Environment\n'
+              'import android.provider.MediaStore\n'
+              'import io.flutter.embedding.android.FlutterActivity\n'
+              'import io.flutter.embedding.engine.FlutterEngine\n'
+              'import io.flutter.plugin.common.MethodChannel\n'
+              'import java.io.File\n'
+              'import java.io.FileInputStream\n\n'
+              'class MainActivity : FlutterActivity() {\n'
+              '    private val channelName = "com.mytoonstudio/exporter"\n\n'
+              '    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n'
+              '        super.configureFlutterEngine(flutterEngine)\n'
+              '        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->\n'
+              '            if (call.method == "exportMp4") {\n'
+              '                val frames = call.argument<List<String>>("frames") ?: emptyList()\n'
+              '                val fps = call.argument<Int>("fps") ?: 30\n'
+              '                val width = call.argument<Int>("width") ?: 1280\n'
+              '                val height = call.argument<Int>("height") ?: 720\n'
+              '                try {\n'
+              '                    val outPath = encodeFramesToMp4(frames, fps, width, height)\n'
+              '                    result.success(outPath)\n'
+              '                } catch (e: Exception) {\n'
+              '                    result.error("MP4_ERR", e.message, null)\n'
+              '                }\n'
+              '            } else {\n'
+              '                result.notImplemented()\n'
+              '            }\n'
+              '        }\n'
+              '    }\n\n'
+              '    private fun encodeFramesToMp4(frames: List<String>, fps: Int, width: Int, height: Int): String {\n'
+              '        if (frames.isEmpty()) throw IllegalArgumentException("No frames to encode")\n'
+              '        val w = if (width % 2 == 0) width else width - 1\n'
+              '        val h = if (height % 2 == 0) height else height - 1\n'
+              '        val tempFile = File(cacheDir, "my_toon_export_${System.currentTimeMillis()}.mp4")\n'
+              '        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {\n'
+              '            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)\n'
+              '            setInteger(MediaFormat.KEY_BIT_RATE, 6_000_000)\n'
+              '            setInteger(MediaFormat.KEY_FRAME_RATE, fps)\n'
+              '            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)\n'
+              '        }\n'
+              '        val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)\n'
+              '        encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)\n'
+              '        val inputSurface = encoder.createInputSurface()\n'
+              '        encoder.start()\n'
+              '        val muxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)\n'
+              '        var trackIndex = -1\n'
+              '        var muxerStarted = false\n'
+              '        val bufferInfo = MediaCodec.BufferInfo()\n'
+              '        fun drainEncoder(endOfStream: Boolean) {\n'
+              '            if (endOfStream) encoder.signalEndOfInputStream()\n'
+              '            while (true) {\n'
+              '                val outIndex = encoder.dequeueOutputBuffer(bufferInfo, 10_000)\n'
+              '                if (outIndex == MediaCodec.INFO_TRY_AGAIN_LATER) {\n'
+              '                    if (!endOfStream) break\n'
+              '                } else if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {\n'
+              '                    if (muxerStarted) throw RuntimeException("Format changed twice")\n'
+              '                    trackIndex = muxer.addTrack(encoder.outputFormat)\n'
+              '                    muxer.start()\n'
+              '                    muxerStarted = true\n'
+              '                } else if (outIndex >= 0) {\n'
+              '                    val encodedData = encoder.getOutputBuffer(outIndex) ?: continue\n'
+              '                    if (bufferInfo.size > 0 && muxerStarted) {\n'
+              '                        encodedData.position(bufferInfo.offset)\n'
+              '                        encodedData.limit(bufferInfo.offset + bufferInfo.size)\n'
+              '                        muxer.writeSampleData(trackIndex, encodedData, bufferInfo)\n'
+              '                    }\n'
+              '                    encoder.releaseOutputBuffer(outIndex, false)\n'
+              '                    if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break\n'
+              '                }\n'
+              '            }\n'
+              '        }\n'
+              '        frames.forEachIndexed { _, path ->\n'
+              '            val bmp = BitmapFactory.decodeFile(path) ?: return@forEachIndexed\n'
+              '            val scaled = Bitmap.createScaledBitmap(bmp, w, h, true)\n'
+              '            val canvas = inputSurface.lockCanvas(null)\n'
+              '            canvas.drawBitmap(scaled, 0f, 0f, null)\n'
+              '            inputSurface.unlockCanvasAndPost(canvas)\n'
+              '            scaled.recycle()\n'
+              '            bmp.recycle()\n'
+              '            drainEncoder(false)\n'
+              '        }\n'
+              '        drainEncoder(true)\n'
+              '        encoder.stop()\n'
+              '        encoder.release()\n'
+              '        inputSurface.release()\n'
+              '        if (muxerStarted) muxer.stop()\n'
+              '        muxer.release()\n'
+              '        return saveToMoviesGallery(tempFile)\n'
+              '    }\n\n'
+              '    private fun saveToMoviesGallery(file: File): String {\n'
+              '        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {\n'
+              '            val values = ContentValues().apply {\n'
+              '                put(MediaStore.Video.Media.DISPLAY_NAME, file.name)\n'
+              '                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")\n'
+              '                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/MyToonStudio")\n'
+              '            }\n'
+              '            val uri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)\n'
+              '                ?: return file.absolutePath\n'
+              '            contentResolver.openOutputStream(uri)?.use { out ->\n'
+              '                FileInputStream(file).use { it.copyTo(out) }\n'
+              '            }\n'
+              '            return "Movies/MyToonStudio/${file.name}"\n'
+              '        }\n'
+              '        return file.absolutePath\n'
+              '    }\n'
+              '}\n'
+          )
+          PY
+
       - name: Get dependencies
         run: flutter pub get
 
