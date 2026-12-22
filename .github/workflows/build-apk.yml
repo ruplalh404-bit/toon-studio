@@ -30,6 +30,9 @@ jobs:
           rm -rf android
           flutter create --platforms=android --project-name my_toon_studio --org com.mytoonstudio .
 
+      - name: Verify Dart code
+        run: flutter analyze
+
       - name: Get dependencies
         run: flutter pub get
 
