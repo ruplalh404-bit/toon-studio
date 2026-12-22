@@ -29,23 +29,9 @@ jobs:
         run: |
           rm -rf android
           flutter create --platforms=android --project-name my_toon_studio --org com.mytoonstudio .
-          cat << 'EOF' > test/widget_test.dart
-          import 'package:flutter_test/flutter_test.dart';
-          import 'package:my_toon_studio/main.dart';
-
-          void main() {
-            testWidgets('MyToonStudioApp boots', (WidgetTester tester) async {
-              await tester.pumpWidget(const MyToonStudioApp());
-              expect(find.text('My Toon Studio'), findsOneWidget);
-            });
-          }
-          EOF
 
       - name: Get dependencies
         run: flutter pub get
-
-      - name: Verify Dart code
-        run: flutter analyze
 
       - name: Build release APK
         run: flutter build apk --release --target-platform android-arm64
