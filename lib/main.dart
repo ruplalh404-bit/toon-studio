@@ -10,21 +10,30 @@ import 'package:path_provider/path_provider.dart';
 
 void main() => runApp(const MyToonStudioApp());
 
-enum StudioTab { characters, library, scenes, properties, audio, timeline, exportTab }
+enum StudioTab { parts, characters, library, scenes, properties, audio, timeline, exportTab }
 enum CharacterView { front, side, back }
 
 class StudioActor {
   final String id;
   String name;
   String category;
-  String? imagePath;
+
+  // Modular transparent PNG parts
+  String? headPng;
+  String? bodyPng;
+  String? mouthClosedPng;
+  String? mouthOpenPng;
+  String? armLeftPng;
+  String? armRightPng;
+  String? legLeftPng;
+  String? legRightPng;
+
   CharacterView view = CharacterView.front;
   bool lipSync = true;
   bool carMode = false;
   bool flipLR = false;
   bool pathMotion = false;
-  bool chromaKey = false;
-  bool maskEnabled = false;
+  bool chromaKey = true;
 
   double posX = 0;
   double posY = 0;
@@ -33,56 +42,37 @@ class StudioActor {
   double rotationDeg = 0;
   double opacity = 1;
   double blur = 0;
-  double brightness = 1;
   double speed = 1;
 
-  double shadowX = 0;
-  double shadowY = 18;
-  double shadowOpacity = 0.35;
-  double shadowSize = 1;
+  StudioActor(this.id, this.name, {this.category = 'Humans'});
 
-  double rimIntensity = 0;
-  double rimDir = 45;
-  double rimWidth = 3;
-  double rimSoftness = 8;
-
-  StudioActor(this.id, this.name, {this.category = 'Humans', this.imagePath});
-
-  StudioActor copy(String newId) {
-    final c = StudioActor(newId, '$name+', category: category, imagePath: imagePath);
-    c
-      ..view = view
-      ..lipSync = lipSync
-      ..carMode = carMode
-      ..flipLR = flipLR
-      ..pathMotion = pathMotion
-      ..chromaKey = chromaKey
-      ..maskEnabled = maskEnabled
-      ..posX = posX + 16
-      ..posY = posY
-      ..scaleX = scaleX
-      ..scaleY = scaleY
-      ..rotationDeg = rotationDeg
-      ..opacity = opacity
-      ..blur = blur
-      ..brightness = brightness
-      ..speed = speed
-      ..shadowX = shadowX
-      ..shadowY = shadowY
-      ..shadowOpacity = shadowOpacity
-      ..shadowSize = shadowSize
-      ..rimIntensity = rimIntensity
-      ..rimDir = rimDir
-      ..rimWidth = rimWidth
-      ..rimSoftness = rimSoftness;
-    return c;
-  }
+  StudioActor copy(String newId) => StudioActor(newId, '$name+', category: category)
+    ..headPng = headPng
+    ..bodyPng = bodyPng
+    ..mouthClosedPng = mouthClosedPng
+    ..mouthOpenPng = mouthOpenPng
+    ..armLeftPng = armLeftPng
+    ..armRightPng = armRightPng
+    ..legLeftPng = legLeftPng
+    ..legRightPng = legRightPng
+    ..view = view
+    ..lipSync = lipSync
+    ..carMode = carMode
+    ..flipLR = flipLR
+    ..pathMotion = pathMotion
+    ..chromaKey = chromaKey
+    ..posX = posX + 18
+    ..posY = posY
+    ..scaleX = scaleX
+    ..scaleY = scaleY
+    ..rotationDeg = rotationDeg
+    ..opacity = opacity
+    ..blur = blur
+    ..speed = speed;
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
-        'category': category,
-        'imagePath': imagePath,
         'view': view.name,
         'posX': posX,
         'posY': posY,
@@ -113,7 +103,7 @@ class _StudioHomeState extends State<StudioHome> {
   static const _channel = MethodChannel('com.mytoonstudio/media');
 
   final GlobalKey _stageKey = GlobalKey();
-  StudioTab _tab = StudioTab.characters;
+  StudioTab _tab = StudioTab.parts;
 
   final List<StudioActor> _library = [
     StudioActor('l1', 'Hero', category: 'Humans'),
@@ -124,27 +114,23 @@ class _StudioHomeState extends State<StudioHome> {
   int _selected = 0;
 
   String? _bgImagePath;
-  int _bgIndex = 0;
+  int _bgIndex = 1; // 0: light, 1: green screen, 2: dark, 3: teal
   int _fps = 30;
   int _frame = 0;
   int _shots = 0;
-  String _vfx = 'None';
-  String _overlay = 'None';
-  String _transition = 'Cut';
-  String? _audioUriOrPath;
+  String? _audioPath;
   String _audioLabel = 'None';
   double _volume = 0.8;
-  String _preset = '1080p (1920x1080)';
-  String _lastSavedPath = '';
+  String _lastSaved = '';
   bool _playing = false;
-  bool _renderingMp4 = false;
+  bool _rendering = false;
   Timer? _timer;
 
   static const _bgs = [
     Color(0xFFF3EFEA),
+    Color(0xFF00B140),
     Color(0xFF0F172A),
     Color(0xFF0F766E),
-    Color(0xFF7C2D12),
   ];
 
   StudioActor get _actor => _stage[_selected.clamp(0, _stage.length - 1)];
@@ -154,32 +140,56 @@ class _StudioHomeState extends State<StudioHome> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  Future<void> _pickCharacterPng() async {
+  Future<String?> _pickImage({String mime = 'image/png'}) async {
     try {
-      final res = await _channel.invokeMethod('pickFile', {'mime': 'image/png'});
-      final path = res?['path'] as String?;
-      final name = (res?['name'] as String?) ?? 'Character.png';
-      if (path == null) return;
-      setState(() {
-        _actor.imagePath = path;
-        _library.add(StudioActor('lib_${DateTime.now().millisecondsSinceEpoch}', name, imagePath: path));
-      });
-      _toast('Character PNG loaded');
+      final res = await _channel.invokeMethod('pickFile', {'mime': mime});
+      return res?['path'] as String?;
     } catch (e) {
-      _toast('PNG pick failed: $e');
+      _toast('Pick failed: $e');
+      return null;
     }
   }
 
-  Future<void> _pickBgPng() async {
-    try {
-      final res = await _channel.invokeMethod('pickFile', {'mime': 'image/*'});
-      final path = res?['path'] as String?;
-      if (path == null) return;
-      setState(() => _bgImagePath = path);
-      _toast('Background PNG loaded');
-    } catch (e) {
-      _toast('BG pick failed: $e');
-    }
+  Future<void> _setPart(String key) async {
+    final path = await _pickImage(mime: 'image/*');
+    if (path == null) return;
+    final a = _actor;
+    setState(() {
+      switch (key) {
+        case 'head':
+          a.headPng = path;
+          break;
+        case 'body':
+          a.bodyPng = path;
+          break;
+        case 'mouthClosed':
+          a.mouthClosedPng = path;
+          break;
+        case 'mouthOpen':
+          a.mouthOpenPng = path;
+          break;
+        case 'armL':
+          a.armLeftPng = path;
+          break;
+        case 'armR':
+          a.armRightPng = path;
+          break;
+        case 'legL':
+          a.legLeftPng = path;
+          break;
+        case 'legR':
+          a.legRightPng = path;
+          break;
+      }
+    });
+    _toast('$key PNG attached');
+  }
+
+  Future<void> _pickBg() async {
+    final path = await _pickImage(mime: 'image/*');
+    if (path == null) return;
+    setState(() => _bgImagePath = path);
+    _toast('Background PNG loaded');
   }
 
   Future<void> _pickAudio() async {
@@ -189,7 +199,7 @@ class _StudioHomeState extends State<StudioHome> {
       final name = (res?['name'] as String?) ?? 'audio.mp3';
       if (path == null) return;
       setState(() {
-        _audioUriOrPath = path;
+        _audioPath = path;
         _audioLabel = name;
       });
       await _channel.invokeMethod('setVolume', {'volume': _volume});
@@ -208,9 +218,9 @@ class _StudioHomeState extends State<StudioHome> {
       setState(() => _playing = false);
       return;
     }
-    if (_audioUriOrPath != null) {
+    if (_audioPath != null) {
       try {
-        await _channel.invokeMethod('playAudio', {'path': _audioUriOrPath, 'volume': _volume});
+        await _channel.invokeMethod('playAudio', {'path': _audioPath, 'volume': _volume});
       } catch (_) {}
     }
     setState(() => _playing = true);
@@ -232,40 +242,36 @@ class _StudioHomeState extends State<StudioHome> {
     try {
       final b = _stageKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (b == null) return;
-      final img = await b.toImage(pixelRatio: 2.5);
+      final img = await b.toImage(pixelRatio: 2.0);
       final data = await img.toByteData(format: ui.ImageByteFormat.png);
       if (data == null) return;
       final dir = await getTemporaryDirectory();
       final name = 'toon_snap_${DateTime.now().millisecondsSinceEpoch}.png';
       final out = File('${dir.path}/$name');
       await out.writeAsBytes(data.buffer.asUint8List());
-      final saved = await _channel.invokeMethod<String>('savePngToGallery', {
-        'path': out.path,
-        'name': name,
-      });
+      final saved = await _channel.invokeMethod<String>('savePngToGallery', {'path': out.path, 'name': name});
       setState(() {
         _shots++;
-        _lastSavedPath = saved ?? 'Pictures/MyToonStudio/$name';
+        _lastSaved = saved ?? 'Pictures/MyToonStudio/$name';
       });
-      _toast('Saved to Gallery: $_lastSavedPath');
+      _toast('Saved to Gallery: $_lastSaved');
     } catch (e) {
-      _toast('Gallery save failed: $e');
+      _toast('PNG save failed: $e');
     }
   }
 
   Future<void> _exportMp4() async {
-    if (_renderingMp4) return;
+    if (_rendering) return;
     setState(() {
-      _renderingMp4 = true;
+      _rendering = true;
       _playing = true;
     });
     try {
       final b = _stageKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (b == null) return;
       final dir = await getTemporaryDirectory();
-      final framePaths = <String>[];
-      const count = 45;
-      for (int i = 0; i < count; i++) {
+      final frames = <String>[];
+      for (int i = 0; i < 60; i++) {
         setState(() {
           _frame = (_frame + 1) % 300;
           for (final a in _stage) {
@@ -280,24 +286,24 @@ class _StudioHomeState extends State<StudioHome> {
         final img = await b.toImage(pixelRatio: 1.5);
         final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
         if (bytes != null) {
-          final f = File('${dir.path}/frame_${i.toString().padLeft(3, '0')}.png');
+          final f = File('${dir.path}/f_${i.toString().padLeft(3, '0')}.png');
           await f.writeAsBytes(bytes.buffer.asUint8List());
-          framePaths.add(f.path);
+          frames.add(f.path);
         }
       }
       final saved = await _channel.invokeMethod<String>('exportMp4', {
-        'frames': framePaths,
+        'frames': frames,
         'fps': _fps,
         'width': 1280,
         'height': 720,
       });
-      setState(() => _lastSavedPath = saved ?? 'Movies/MyToonStudio');
-      _toast('MP4 exported: $_lastSavedPath');
+      setState(() => _lastSaved = saved ?? 'Movies/MyToonStudio');
+      _toast('MP4 saved: $_lastSaved');
     } catch (e) {
-      _toast('MP4 export failed: $e');
+      _toast('MP4 failed: $e');
     } finally {
       setState(() {
-        _renderingMp4 = false;
+        _rendering = false;
         _playing = false;
       });
     }
@@ -306,22 +312,18 @@ class _StudioHomeState extends State<StudioHome> {
   Future<void> _saveJson() async {
     try {
       final dir = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
-      final file = File('${dir.path}/toon_scene_${DateTime.now().millisecondsSinceEpoch}.json');
+      final file = File('${dir.path}/toon_${DateTime.now().millisecondsSinceEpoch}.json');
       await file.writeAsString(jsonEncode({
         'fps': _fps,
         'frame': _frame,
         'bgImagePath': _bgImagePath,
-        'audioPath': _audioUriOrPath,
-        'vfx': _vfx,
-        'overlay': _overlay,
-        'transition': _transition,
-        'preset': _preset,
+        'audioPath': _audioPath,
         'actors': _stage.map((e) => e.toJson()).toList(),
       }));
-      setState(() => _lastSavedPath = file.path);
+      setState(() => _lastSaved = file.path);
       _toast('JSON saved');
     } catch (e) {
-      _toast('JSON save failed: $e');
+      _toast('JSON failed: $e');
     }
   }
 
@@ -340,16 +342,16 @@ class _StudioHomeState extends State<StudioHome> {
     final phase = _playing ? _frame * 0.18 * a.speed : 0.0;
     final leg = math.sin(phase) * 0.45;
     final arm = -math.sin(phase) * 0.35;
-    final bob = _playing ? math.sin(phase * 2).abs() * -8.0 : 0.0;
+    final bob = _playing ? math.sin(phase * 2).abs() * -7.0 : 0.0;
     final blink = _playing && (_frame % 90 < 4);
-    final mouth = _playing && a.lipSync && a.view != CharacterView.back && (_frame % 12 < 6);
+    final mouthOpen = _playing && a.lipSync && a.view != CharacterView.back && (_frame % 12 < 6);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('My Toon Studio'),
         actions: [
-          IconButton(onPressed: _pickBgPng, icon: const Icon(Icons.wallpaper)),
-          IconButton(onPressed: _snapshotToGallery, icon: const Icon(Icons.hd)),
+          IconButton(onPressed: _pickBg, icon: const Icon(Icons.wallpaper)),
+          IconButton(onPressed: _snapshotToGallery, icon: const Icon(Icons.photo_library)),
           IconButton(onPressed: _saveJson, icon: const Icon(Icons.save)),
         ],
       ),
@@ -380,7 +382,7 @@ class _StudioHomeState extends State<StudioHome> {
               child: Container(
                 margin: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: a.chromaKey ? Colors.green.withOpacity(0.35) : _bgs[_bgIndex],
+                  color: _bgImagePath != null ? Colors.black : (a.chromaKey ? _bgs[1] : _bgs[_bgIndex]),
                   image: _bgImagePath != null
                       ? DecorationImage(image: FileImage(File(_bgImagePath!)), fit: BoxFit.cover)
                       : null,
@@ -389,8 +391,16 @@ class _StudioHomeState extends State<StudioHome> {
                 ),
                 child: Stack(
                   children: [
-                    Positioned(top: 6, left: 10, child: Text('$_fps FPS | F:$_frame/300 | $_audioLabel')),
-                    for (int i = 0; i < _stage.length; i++) _actorWidget(_stage[i], i, leg, arm, bob, blink, mouth),
+                    Positioned(
+                      top: 6,
+                      left: 10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        color: Colors.black45,
+                        child: Text('$_fps FPS | F:$_frame/300 | $_audioLabel', style: const TextStyle(color: Colors.white, fontSize: 11)),
+                      ),
+                    ),
+                    for (int i = 0; i < _stage.length; i++) _rigActor(_stage[i], i, leg, arm, bob, blink, mouthOpen),
                   ],
                 ),
               ),
@@ -408,9 +418,9 @@ class _StudioHomeState extends State<StudioHome> {
             child: SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: _renderingMp4 ? null : _togglePlay,
+                onPressed: _rendering ? null : _togglePlay,
                 icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
-                label: Text(_renderingMp4 ? 'Rendering MP4...' : (_playing ? 'Pause' : 'Play ($_fps FPS)')),
+                label: Text(_rendering ? 'Rendering MP4...' : (_playing ? 'Pause' : 'Play ($_fps FPS)')),
               ),
             ),
           ),
@@ -421,6 +431,28 @@ class _StudioHomeState extends State<StudioHome> {
 
   Widget _panel(StudioActor a) {
     switch (_tab) {
+      case StudioTab.parts:
+        return Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            _partChip('Head PNG', 'head', a.headPng != null),
+            _partChip('Body PNG', 'body', a.bodyPng != null),
+            _partChip('Mouth Closed', 'mouthClosed', a.mouthClosedPng != null),
+            _partChip('Mouth Open', 'mouthOpen', a.mouthOpenPng != null),
+            _partChip('Arm L', 'armL', a.armLeftPng != null),
+            _partChip('Arm R', 'armR', a.armRightPng != null),
+            _partChip('Leg L', 'legL', a.legLeftPng != null),
+            _partChip('Leg R', 'legR', a.legRightPng != null),
+            ActionChip(
+              label: const Text('Clear Parts'),
+              onPressed: () => setState(() {
+                a.headPng = a.bodyPng = a.mouthClosedPng = a.mouthOpenPng = null;
+                a.armLeftPng = a.armRightPng = a.legLeftPng = a.legRightPng = null;
+              }),
+            ),
+          ],
+        );
       case StudioTab.characters:
         return Column(
           children: [
@@ -436,11 +468,11 @@ class _StudioHomeState extends State<StudioHome> {
             Wrap(
               spacing: 6,
               children: [
-                ActionChip(avatar: const Icon(Icons.add_photo_alternate, size: 16), label: const Text('PNG Gallery'), onPressed: _pickCharacterPng),
                 FilterChip(label: const Text('Lip-Sync'), selected: a.lipSync, onSelected: (v) => setState(() => a.lipSync = v)),
                 FilterChip(label: const Text('Car'), selected: a.carMode, onSelected: (v) => setState(() => a.carMode = v)),
                 FilterChip(label: const Text('Flip L/R'), selected: a.flipLR, onSelected: (v) => setState(() => a.flipLR = v)),
                 FilterChip(label: const Text('Path'), selected: a.pathMotion, onSelected: (v) => setState(() => a.pathMotion = v)),
+                FilterChip(label: const Text('Green BG'), selected: a.chromaKey, onSelected: (v) => setState(() => a.chromaKey = v)),
               ],
             ),
           ],
@@ -466,7 +498,7 @@ class _StudioHomeState extends State<StudioHome> {
         return Wrap(
           spacing: 6,
           children: [
-            ActionChip(label: const Text('BG PNG'), onPressed: _pickBgPng),
+            ActionChip(label: const Text('BG PNG'), onPressed: _pickBg),
             ActionChip(
               label: const Text('Clear BG'),
               onPressed: () => setState(() {
@@ -474,12 +506,6 @@ class _StudioHomeState extends State<StudioHome> {
                 _bgIndex = (_bgIndex + 1) % _bgs.length;
               }),
             ),
-            for (final x in ['Cut', 'Fade', 'Slide'])
-              ChoiceChip(label: Text('Tr:$x'), selected: _transition == x, onSelected: (_) => setState(() => _transition = x)),
-            for (final x in ['None', 'Glow', 'Shake'])
-              ChoiceChip(label: Text('VFX:$x'), selected: _vfx == x, onSelected: (_) => setState(() => _vfx = x)),
-            for (final x in ['None', 'Grain', 'Vignette'])
-              ChoiceChip(label: Text('Ov:$x'), selected: _overlay == x, onSelected: (_) => setState(() => _overlay = x)),
           ],
         );
       case StudioTab.properties:
@@ -530,19 +556,25 @@ class _StudioHomeState extends State<StudioHome> {
               spacing: 8,
               children: [
                 FilledButton.icon(
-                  onPressed: _renderingMp4 ? null : _exportMp4,
+                  onPressed: _rendering ? null : _exportMp4,
                   icon: const Icon(Icons.movie_creation),
-                  label: Text(_renderingMp4 ? 'Rendering...' : 'Export MP4'),
+                  label: Text(_rendering ? 'Rendering...' : 'Export MP4'),
                 ),
                 OutlinedButton.icon(onPressed: _snapshotToGallery, icon: const Icon(Icons.photo_library), label: Text('PNG ($_shots)')),
                 OutlinedButton.icon(onPressed: _saveJson, icon: const Icon(Icons.save), label: const Text('JSON')),
               ],
             ),
-            if (_lastSavedPath.isNotEmpty) Text('Saved: $_lastSavedPath', style: const TextStyle(fontSize: 11)),
+            if (_lastSaved.isNotEmpty) Text('Saved: $_lastSaved', style: const TextStyle(fontSize: 11)),
           ],
         );
     }
   }
+
+  Widget _partChip(String label, String key, bool loaded) => ActionChip(
+        avatar: Icon(loaded ? Icons.check_circle : Icons.add_photo_alternate, size: 16),
+        label: Text(label),
+        onPressed: () => _setPart(key),
+      );
 
   Widget _slider(String label, double val, double min, double max, void Function(double) cb) => Row(
         children: [
@@ -552,27 +584,7 @@ class _StudioHomeState extends State<StudioHome> {
         ],
       );
 
-  Widget _actorWidget(StudioActor a, int i, double leg, double arm, double bob, bool blink, bool mouth) => Positioned(
-        left: 110 + a.posX,
-        top: 72 + a.posY,
-        child: GestureDetector(
-          onTap: () => setState(() => _selected = i),
-          onPanUpdate: (d) => setState(() {
-            _selected = i;
-            a.posX += d.delta.dx;
-            a.posY += d.delta.dy;
-          }),
-          child: Opacity(
-            opacity: a.opacity.clamp(0, 1),
-            child: ImageFiltered(
-              imageFilter: ui.ImageFilter.blur(sigmaX: a.blur, sigmaY: a.blur),
-              child: Transform.rotate(
-                angle: a.rotationDeg * math.pi / 180,
-                child: Transform.scale(
-                  scaleX: a.flipLR ? -a.scaleX : a.scaleX,
-                  scaleY: a.scaleY,
-                  child: a.imagePath != null
-                      ? Container(
-                          width: 140,
-                          height: 190,
-                          decoration: BoxDeco
+  Widget _rigActor(StudioActor a, int i, double leg, double arm, double bob, bool blink, bool mouthOpen) {
+    final mouthPath = mouthOpen ? (a.mouthOpenPng ?? a.mouthClosedPng) : (a.mouthClosedPng ?? a.mouthOpenPng);
+    return Positioned(
+    
