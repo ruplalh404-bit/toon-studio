@@ -25,11 +25,12 @@ enum CharacterView { front, side, back }
 class StudioActor {
   final String id;
   String name;
-  String category;
+  String category; // Humans / Props / Loopers / Objects
   CharacterView view;
   bool lipSync;
   bool carMode;
 
+  // Transform & Properties
   double posX;
   double posY;
   double scaleX;
@@ -41,17 +42,20 @@ class StudioActor {
   double brightness;
   double speed;
 
+  // Shadow & Ground
   double shadowOffsetX;
   double shadowOffsetY;
   double shadowOpacity;
   double shadowSize;
 
+  // Rim Lighting
   Color rimColor;
   double rimIntensity;
   double rimDirectionDeg;
   double rimWidth;
   double rimSoftness;
 
+  // Chroma Key & Mask & Path
   bool chromaKey;
   Color chromaColor;
   bool maskEnabled;
@@ -121,11 +125,6 @@ class StudioActor {
         pathMotion: pathMotion,
       );
 
-  int _colorHex(Color c) {
-    // ignore: deprecated_member_use
-    return c.value;
-  }
-
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
@@ -147,13 +146,13 @@ class StudioActor {
         'shadowOffsetY': shadowOffsetY,
         'shadowOpacity': shadowOpacity,
         'shadowSize': shadowSize,
-        'rimColor': _colorHex(rimColor),
+        'rimColor': rimColor.value,
         'rimIntensity': rimIntensity,
         'rimDirectionDeg': rimDirectionDeg,
         'rimWidth': rimWidth,
         'rimSoftness': rimSoftness,
         'chromaKey': chromaKey,
-        'chromaColor': _colorHex(chromaColor),
+        'chromaColor': chromaColor.value,
         'maskEnabled': maskEnabled,
         'pathMotion': pathMotion,
       };
@@ -197,6 +196,7 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
   ];
   int _selectedIndex = 0;
 
+  // Scene / BG / VFX / Overlays / Transitions / Audio / Export
   final List<String> _scenes = ['Scene 1 - Studio', 'Scene 2 - Night', 'Scene 3 - Sunset'];
   int _activeScene = 0;
   int _bgIndex = 0;
@@ -208,7 +208,7 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
   double _audioVolume = 0.8;
   int _fps = 30;
   int _frame = 0;
-  final int _totalFrames = 300;
+  int _totalFrames = 300; // 10s at 30 FPS
   String _exportPreset = '4K (3840x2160)';
   String _savedProjectJson = '';
   int _snapshotCount = 0;
@@ -322,8 +322,7 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
     final armAngle = -math.sin(walkPhase) * 0.35;
     final bob = _playing ? math.sin(walkPhase * 2).abs() * -8.0 : 0.0;
     final blink = _playing && (_frame % 90 < 4);
-    final mouthOpen =
-        _playing && a.lipSync && a.view != CharacterView.back && (_frame % 12 < 6);
+    final mouthOpen = _playing && a.lipSync && a.view != CharacterView.back && (_frame % 12 < 6);
 
     return Scaffold(
       appBar: AppBar(
@@ -353,6 +352,7 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
       ),
       body: Column(
         children: [
+          // Top Studio Module Strip
           SizedBox(
             height: 40,
             child: ListView(
@@ -371,6 +371,8 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
               ],
             ),
           ),
+
+          // Stage
           Expanded(
             flex: 5,
             child: RepaintBoundary(
@@ -378,9 +380,7 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
               child: Container(
                 margin: const EdgeInsets.fromLTRB(10, 6, 10, 6),
                 decoration: BoxDecoration(
-                  color: a.chromaKey
-                      ? a.chromaColor.withValues(alpha: 0.35)
-                      : _bgColors[_bgIndex],
+                  color: a.chromaKey ? a.chromaColor.withOpacity(0.35) : _bgColors[_bgIndex],
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: Colors.black26),
                 ),
@@ -419,6 +419,8 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
               ),
             ),
           ),
+
+          // Bottom Inspector / Controls
           Expanded(
             flex: 4,
             child: Container(
@@ -427,6 +429,8 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
               child: SingleChildScrollView(child: _buildTabPanel(a)),
             ),
           ),
+
+          // Play / Pause Bar
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
             child: SizedBox(
@@ -611,9 +615,7 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
                 dense: true,
                 title: Text(track),
                 value: track,
-                // ignore: deprecated_member_use
                 groupValue: _audioTrack,
-                // ignore: deprecated_member_use
                 onChanged: (v) => setState(() => _audioTrack = v ?? _audioTrack),
               ),
             _slider('Volume', _audioVolume, 0, 1, (v) => _audioVolume = v),
@@ -623,16 +625,10 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
       case StudioTab.timeline:
         return Column(
           children: [
-            _slider(
-              'Frame',
-              _frame.toDouble(),
-              0,
-              _totalFrames.toDouble(),
-              (v) => _frame = v.round(),
-            ),
+            _slider('Frame', _frame.toDouble(), 0, _totalFrames.toDouble(), (v) => _frame = v.round()),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                for (final fpsVal in [24, 30, 60])
+                for (final f in [24, 30, 60])
                   ChoiceChip(
-                    label: Te
+                    label: Text('$
