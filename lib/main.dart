@@ -121,6 +121,11 @@ class StudioActor {
         pathMotion: pathMotion,
       );
 
+  int _colorHex(Color c) {
+    // ignore: deprecated_member_use
+    return c.value;
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
@@ -142,13 +147,13 @@ class StudioActor {
         'shadowOffsetY': shadowOffsetY,
         'shadowOpacity': shadowOpacity,
         'shadowSize': shadowSize,
-        'rimColor': rimColor.toARGB32(),
+        'rimColor': _colorHex(rimColor),
         'rimIntensity': rimIntensity,
         'rimDirectionDeg': rimDirectionDeg,
         'rimWidth': rimWidth,
         'rimSoftness': rimSoftness,
         'chromaKey': chromaKey,
-        'chromaColor': chromaColor.toARGB32(),
+        'chromaColor': _colorHex(chromaColor),
         'maskEnabled': maskEnabled,
         'pathMotion': pathMotion,
       };
@@ -317,7 +322,8 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
     final armAngle = -math.sin(walkPhase) * 0.35;
     final bob = _playing ? math.sin(walkPhase * 2).abs() * -8.0 : 0.0;
     final blink = _playing && (_frame % 90 < 4);
-    final mouthOpen = _playing && a.lipSync && a.view != CharacterView.back && (_frame % 12 < 6);
+    final mouthOpen =
+        _playing && a.lipSync && a.view != CharacterView.back && (_frame % 12 < 6);
 
     return Scaffold(
       appBar: AppBar(
@@ -372,7 +378,9 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
               child: Container(
                 margin: const EdgeInsets.fromLTRB(10, 6, 10, 6),
                 decoration: BoxDecoration(
-                  color: a.chromaKey ? a.chromaColor.withValues(alpha: 0.35) : _bgColors[_bgIndex],
+                  color: a.chromaKey
+                      ? a.chromaColor.withValues(alpha: 0.35)
+                      : _bgColors[_bgIndex],
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: Colors.black26),
                 ),
@@ -603,7 +611,9 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
                 dense: true,
                 title: Text(track),
                 value: track,
+                // ignore: deprecated_member_use
                 groupValue: _audioTrack,
+                // ignore: deprecated_member_use
                 onChanged: (v) => setState(() => _audioTrack = v ?? _audioTrack),
               ),
             _slider('Volume', _audioVolume, 0, 1, (v) => _audioVolume = v),
@@ -613,22 +623,16 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
       case StudioTab.timeline:
         return Column(
           children: [
-            _slider('Frame', _frame.toDouble(), 0, _totalFrames.toDouble(), (v) => _frame = v.round()),
+            _slider(
+              'Frame',
+              _frame.toDouble(),
+              0,
+              _totalFrames.toDouble(),
+              (v) => _frame = v.round(),
+            ),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                for (final f in [24, 30, 60])
+                for (final fpsVal in [24, 30, 60])
                   ChoiceChip(
-                    label: Text('$f FPS'),
-                    selected: _fps == f,
-                    onSelected: (_) => setState(() => _fps = f),
-                  ),
-              ],
-            ),
-          ],
-        );
-
-      case StudioTab.exportTab:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: 
+                    label: Te
