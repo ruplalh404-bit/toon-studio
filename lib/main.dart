@@ -129,7 +129,12 @@ class _StudioHomeState extends State<StudioHome> {
   bool _playing = false;
   Timer? _timer;
 
-  static const _bgs = [Color(0xFFF3EFEA), Color(0xFF0F172A), Color(0xFF0F766E), Color(0xFF7C2D12)];
+  static const _bgs = [
+    Color(0xFFF3EFEA),
+    Color(0xFF0F172A),
+    Color(0xFF0F766E),
+    Color(0xFF7C2D12),
+  ];
 
   StudioActor get _actor => _stage[_selected.clamp(0, _stage.length - 1)];
 
@@ -233,7 +238,7 @@ class _StudioHomeState extends State<StudioHome> {
               child: Container(
                 margin: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: a.chromaKey ? Colors.green.withValues(alpha: 0.35) : _bgs[_bgIndex],
+                  color: a.chromaKey ? Colors.green.withOpacity(0.35) : _bgs[_bgIndex],
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: Colors.black26),
                 ),
@@ -441,7 +446,7 @@ class _StudioHomeState extends State<StudioHome> {
                           width: 86 * a.shadowSize,
                           height: 16 * a.shadowSize,
                           decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: a.shadowOpacity.clamp(0, 1)),
+                            color: Colors.black.withOpacity(a.shadowOpacity.clamp(0, 1)),
                             borderRadius: BorderRadius.circular(30),
                           ),
                         ),
@@ -456,7 +461,7 @@ class _StudioHomeState extends State<StudioHome> {
                                   borderRadius: BorderRadius.circular(16),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.lightBlueAccent.withValues(alpha: a.rimIntensity.clamp(0, 1)),
+                                      color: Colors.lightBlueAccent.withOpacity(a.rimIntensity.clamp(0, 1)),
                                       blurRadius: a.rimSoftness,
                                       spreadRadius: a.rimWidth * 0.4,
                                     ),
