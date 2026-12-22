@@ -25,12 +25,11 @@ enum CharacterView { front, side, back }
 class StudioActor {
   final String id;
   String name;
-  String category; // Humans / Props / Loopers / Objects
+  String category;
   CharacterView view;
   bool lipSync;
   bool carMode;
 
-  // Transform & Properties
   double posX;
   double posY;
   double scaleX;
@@ -42,20 +41,17 @@ class StudioActor {
   double brightness;
   double speed;
 
-  // Shadow & Ground
   double shadowOffsetX;
   double shadowOffsetY;
   double shadowOpacity;
   double shadowSize;
 
-  // Rim Lighting
   Color rimColor;
   double rimIntensity;
   double rimDirectionDeg;
   double rimWidth;
   double rimSoftness;
 
-  // Chroma Key & Mask & Path
   bool chromaKey;
   Color chromaColor;
   bool maskEnabled;
@@ -146,13 +142,13 @@ class StudioActor {
         'shadowOffsetY': shadowOffsetY,
         'shadowOpacity': shadowOpacity,
         'shadowSize': shadowSize,
-        'rimColor': rimColor.value,
+        'rimColor': rimColor.toARGB32(),
         'rimIntensity': rimIntensity,
         'rimDirectionDeg': rimDirectionDeg,
         'rimWidth': rimWidth,
         'rimSoftness': rimSoftness,
         'chromaKey': chromaKey,
-        'chromaColor': chromaColor.value,
+        'chromaColor': chromaColor.toARGB32(),
         'maskEnabled': maskEnabled,
         'pathMotion': pathMotion,
       };
@@ -196,7 +192,6 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
   ];
   int _selectedIndex = 0;
 
-  // Scene / BG / VFX / Overlays / Transitions / Audio / Export
   final List<String> _scenes = ['Scene 1 - Studio', 'Scene 2 - Night', 'Scene 3 - Sunset'];
   int _activeScene = 0;
   int _bgIndex = 0;
@@ -208,7 +203,7 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
   double _audioVolume = 0.8;
   int _fps = 30;
   int _frame = 0;
-  int _totalFrames = 300; // 10s at 30 FPS
+  final int _totalFrames = 300;
   String _exportPreset = '4K (3840x2160)';
   String _savedProjectJson = '';
   int _snapshotCount = 0;
@@ -352,7 +347,6 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
       ),
       body: Column(
         children: [
-          // Top Studio Module Strip
           SizedBox(
             height: 40,
             child: ListView(
@@ -371,8 +365,6 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
               ],
             ),
           ),
-
-          // Stage
           Expanded(
             flex: 5,
             child: RepaintBoundary(
@@ -380,7 +372,7 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
               child: Container(
                 margin: const EdgeInsets.fromLTRB(10, 6, 10, 6),
                 decoration: BoxDecoration(
-                  color: a.chromaKey ? a.chromaColor.withOpacity(0.35) : _bgColors[_bgIndex],
+                  color: a.chromaKey ? a.chromaColor.withValues(alpha: 0.35) : _bgColors[_bgIndex],
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: Colors.black26),
                 ),
@@ -419,8 +411,6 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
               ),
             ),
           ),
-
-          // Bottom Inspector / Controls
           Expanded(
             flex: 4,
             child: Container(
@@ -429,8 +419,6 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
               child: SingleChildScrollView(child: _buildTabPanel(a)),
             ),
           ),
-
-          // Play / Pause Bar
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
             child: SizedBox(
@@ -631,4 +619,16 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
               children: [
                 for (final f in [24, 30, 60])
                   ChoiceChip(
-                    label: Text('$
+                    label: Text('$f FPS'),
+                    selected: _fps == f,
+                    onSelected: (_) => setState(() => _fps = f),
+                  ),
+              ],
+            ),
+          ],
+        );
+
+      case StudioTab.exportTab:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: 
