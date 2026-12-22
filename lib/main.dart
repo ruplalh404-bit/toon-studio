@@ -3,13 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'package:audioplayers/audioplayers.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:gal/gal.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 void main() => runApp(const MyToonStudioApp());
@@ -114,13 +110,11 @@ class StudioHome extends StatefulWidget {
 }
 
 class _StudioHomeState extends State<StudioHome> {
-  static const _exporterChannel = MethodChannel('com.mytoonstudio/exporter');
+  static const _channel = MethodChannel('com.mytoonstudio/media');
 
   final GlobalKey _stageKey = GlobalKey();
-  final ImagePicker _picker = ImagePicker();
-  final AudioPlayer _player = AudioPlayer();
-
   StudioTab _tab = StudioTab.characters;
+
   final List<StudioActor> _library = [
     StudioActor('l1', 'Hero', category: 'Humans'),
     StudioActor('l2', 'Car Prop', category: 'Props')..carMode = true,
@@ -137,7 +131,7 @@ class _StudioHomeState extends State<StudioHome> {
   String _vfx = 'None';
   String _overlay = 'None';
   String _transition = 'Cut';
-  String? _audioPath;
+  String? _audioUriOrPath;
   String _audioLabel = 'None';
   double _volume = 0.8;
   String _preset = '1080p (1920x1080)';
@@ -161,47 +155,63 @@ class _StudioHomeState extends State<StudioHome> {
   }
 
   Future<void> _pickCharacterPng() async {
-    final file = await _picker.pickImage(source: ImageSource.gallery);
-    if (file == null) return;
-    setState(() {
-      _actor.imagePath = file.path;
-      _library.add(StudioActor('lib_${DateTime.now().millisecondsSinceEpoch}', file.name, imagePath: file.path));
-    });
-    _toast('Character PNG loaded');
+    try {
+      final res = await _channel.invokeMethod('pickFile', {'mime': 'image/png'});
+      final path = res?['path'] as String?;
+      final name = (res?['name'] as String?) ?? 'Character.png';
+      if (path == null) return;
+      setState(() {
+        _actor.imagePath = path;
+        _library.add(StudioActor('lib_${DateTime.now().millisecondsSinceEpoch}', name, imagePath: path));
+      });
+      _toast('Character PNG loaded');
+    } catch (e) {
+      _toast('PNG pick failed: $e');
+    }
   }
 
   Future<void> _pickBgPng() async {
-    final file = await _picker.pickImage(source: ImageSource.gallery);
-    if (file == null) return;
-    setState(() => _bgImagePath = file.path);
-    _toast('Background PNG loaded');
+    try {
+      final res = await _channel.invokeMethod('pickFile', {'mime': 'image/*'});
+      final path = res?['path'] as String?;
+      if (path == null) return;
+      setState(() => _bgImagePath = path);
+      _toast('Background PNG loaded');
+    } catch (e) {
+      _toast('BG pick failed: $e');
+    }
   }
 
   Future<void> _pickAudio() async {
-    final res = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['mp3', 'wav', 'm4a', 'ogg'],
-    );
-    final path = res?.files.single.path;
-    if (path == null) return;
-    await _player.setVolume(_volume);
-    setState(() {
-      _audioPath = path;
-      _audioLabel = res!.files.single.name;
-    });
-    _toast('Audio loaded: $_audioLabel');
+    try {
+      final res = await _channel.invokeMethod('pickFile', {'mime': 'audio/*'});
+      final path = res?['path'] as String?;
+      final name = (res?['name'] as String?) ?? 'audio.mp3';
+      if (path == null) return;
+      setState(() {
+        _audioUriOrPath = path;
+        _audioLabel = name;
+      });
+      await _channel.invokeMethod('setVolume', {'volume': _volume});
+      _toast('Audio loaded: $name');
+    } catch (e) {
+      _toast('Audio pick failed: $e');
+    }
   }
 
   Future<void> _togglePlay() async {
     if (_playing) {
       _timer?.cancel();
-      await _player.pause();
+      try {
+        await _channel.invokeMethod('pauseAudio');
+      } catch (_) {}
       setState(() => _playing = false);
       return;
     }
-    if (_audioPath != null) {
-      await _player.setVolume(_volume);
-      await _player.play(DeviceFileSource(_audioPath!));
+    if (_audioUriOrPath != null) {
+      try {
+        await _channel.invokeMethod('playAudio', {'path': _audioUriOrPath, 'volume': _volume});
+      } catch (_) {}
     }
     setState(() => _playing = true);
     _timer = Timer.periodic(Duration(milliseconds: (1000 / _fps).round().clamp(16, 100)), (_) {
@@ -218,12 +228,6 @@ class _StudioHomeState extends State<StudioHome> {
     });
   }
 
-  (int, int) _sizeForPreset() {
-    if (_preset.startsWith('4K')) return (1920, 1080); // safe MediaCodec cap on phones
-    if (_preset.startsWith('2K')) return (1600, 900);
-    return (1280, 720);
-  }
-
   Future<void> _snapshotToGallery() async {
     try {
       final b = _stageKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
@@ -232,14 +236,18 @@ class _StudioHomeState extends State<StudioHome> {
       final data = await img.toByteData(format: ui.ImageByteFormat.png);
       if (data == null) return;
       final dir = await getTemporaryDirectory();
-      final out = File('${dir.path}/toon_snap_${DateTime.now().millisecondsSinceEpoch}.png');
+      final name = 'toon_snap_${DateTime.now().millisecondsSinceEpoch}.png';
+      final out = File('${dir.path}/$name');
       await out.writeAsBytes(data.buffer.asUint8List());
-      await Gal.putImage(out.path, album: 'MyToonStudio');
+      final saved = await _channel.invokeMethod<String>('savePngToGallery', {
+        'path': out.path,
+        'name': name,
+      });
       setState(() {
         _shots++;
-        _lastSavedPath = 'Gallery/MyToonStudio/${out.uri.pathSegments.last}';
+        _lastSavedPath = saved ?? 'Pictures/MyToonStudio/$name';
       });
-      _toast('PNG saved to Gallery');
+      _toast('Saved to Gallery: $_lastSavedPath');
     } catch (e) {
       _toast('Gallery save failed: $e');
     }
@@ -256,7 +264,7 @@ class _StudioHomeState extends State<StudioHome> {
       if (b == null) return;
       final dir = await getTemporaryDirectory();
       final framePaths = <String>[];
-      const count = 45; // ~1.5s at 30 FPS for quick mobile render
+      const count = 45;
       for (int i = 0; i < count; i++) {
         setState(() {
           _frame = (_frame + 1) % 300;
@@ -277,12 +285,11 @@ class _StudioHomeState extends State<StudioHome> {
           framePaths.add(f.path);
         }
       }
-      final (w, h) = _sizeForPreset();
-      final saved = await _exporterChannel.invokeMethod<String>('exportMp4', {
+      final saved = await _channel.invokeMethod<String>('exportMp4', {
         'frames': framePaths,
         'fps': _fps,
-        'width': w,
-        'height': h,
+        'width': 1280,
+        'height': 720,
       });
       setState(() => _lastSavedPath = saved ?? 'Movies/MyToonStudio');
       _toast('MP4 exported: $_lastSavedPath');
@@ -304,7 +311,7 @@ class _StudioHomeState extends State<StudioHome> {
         'fps': _fps,
         'frame': _frame,
         'bgImagePath': _bgImagePath,
-        'audioPath': _audioPath,
+        'audioPath': _audioUriOrPath,
         'vfx': _vfx,
         'overlay': _overlay,
         'transition': _transition,
@@ -321,7 +328,9 @@ class _StudioHomeState extends State<StudioHome> {
   @override
   void dispose() {
     _timer?.cancel();
-    _player.dispose();
+    try {
+      _channel.invokeMethod('releaseAudio');
+    } catch (_) {}
     super.dispose();
   }
 
@@ -483,23 +492,7 @@ class _StudioHomeState extends State<StudioHome> {
             _slider('Rotation', a.rotationDeg, -180, 180, (v) => a.rotationDeg = v),
             _slider('Opacity', a.opacity, 0.1, 1, (v) => a.opacity = v),
             _slider('Blur', a.blur, 0, 10, (v) => a.blur = v),
-            _slider('Brightness', a.brightness, 0.5, 1.6, (v) => a.brightness = v),
             _slider('Speed', a.speed, 0.2, 3, (v) => a.speed = v),
-            _slider('Shadow X', a.shadowX, -40, 40, (v) => a.shadowX = v),
-            _slider('Shadow Y', a.shadowY, -30, 60, (v) => a.shadowY = v),
-            _slider('Shadow Op', a.shadowOpacity, 0, 1, (v) => a.shadowOpacity = v),
-            _slider('Shadow Sz', a.shadowSize, 0.4, 2, (v) => a.shadowSize = v),
-            _slider('Rim Int', a.rimIntensity, 0, 1, (v) => a.rimIntensity = v),
-            _slider('Rim Dir', a.rimDir, 0, 360, (v) => a.rimDir = v),
-            _slider('Rim W', a.rimWidth, 1, 12, (v) => a.rimWidth = v),
-            _slider('Rim Soft', a.rimSoftness, 1, 24, (v) => a.rimSoftness = v),
-            Wrap(
-              spacing: 6,
-              children: [
-                FilterChip(label: const Text('Chroma'), selected: a.chromaKey, onSelected: (v) => setState(() => a.chromaKey = v)),
-                FilterChip(label: const Text('Mask'), selected: a.maskEnabled, onSelected: (v) => setState(() => a.maskEnabled = v)),
-              ],
-            ),
           ],
         );
       case StudioTab.audio:
@@ -510,7 +503,9 @@ class _StudioHomeState extends State<StudioHome> {
             Text('Selected: $_audioLabel', style: const TextStyle(fontSize: 12)),
             _slider('Volume', _volume, 0, 1, (v) async {
               _volume = v;
-              await _player.setVolume(v);
+              try {
+                await _channel.invokeMethod('setVolume', {'volume': v});
+              } catch (_) {}
             }),
           ],
         );
@@ -532,14 +527,6 @@ class _StudioHomeState extends State<StudioHome> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Wrap(
-              spacing: 6,
-              children: [
-                for (final p in ['720p (1280x720)', '2K Preset', '4K Preset'])
-                  ChoiceChip(label: Text(p), selected: _preset == p, onSelected: (_) => setState(() => _preset = p)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Wrap(
               spacing: 8,
               children: [
                 FilledButton.icon(
@@ -552,7 +539,6 @@ class _StudioHomeState extends State<StudioHome> {
               ],
             ),
             if (_lastSavedPath.isNotEmpty) Text('Saved: $_lastSavedPath', style: const TextStyle(fontSize: 11)),
-            const Text('MP4 saves to Movies/MyToonStudio (video-only H.264 stream).', style: TextStyle(fontSize: 11)),
           ],
         );
     }
@@ -560,4 +546,33 @@ class _StudioHomeState extends State<StudioHome> {
 
   Widget _slider(String label, double val, double min, double max, void Function(double) cb) => Row(
         children: [
-          SizedBo
+          SizedBox(width: 82, child: Text(label, style: const TextStyle(fontSize: 12))),
+          Expanded(child: Slider(value: val.clamp(min, max), min: min, max: max, onChanged: (v) => setState(() => cb(v)))),
+          SizedBox(width: 40, child: Text(val.toStringAsFixed(1), style: const TextStyle(fontSize: 11))),
+        ],
+      );
+
+  Widget _actorWidget(StudioActor a, int i, double leg, double arm, double bob, bool blink, bool mouth) => Positioned(
+        left: 110 + a.posX,
+        top: 72 + a.posY,
+        child: GestureDetector(
+          onTap: () => setState(() => _selected = i),
+          onPanUpdate: (d) => setState(() {
+            _selected = i;
+            a.posX += d.delta.dx;
+            a.posY += d.delta.dy;
+          }),
+          child: Opacity(
+            opacity: a.opacity.clamp(0, 1),
+            child: ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(sigmaX: a.blur, sigmaY: a.blur),
+              child: Transform.rotate(
+                angle: a.rotationDeg * math.pi / 180,
+                child: Transform.scale(
+                  scaleX: a.flipLR ? -a.scaleX : a.scaleX,
+                  scaleY: a.scaleY,
+                  child: a.imagePath != null
+                      ? Container(
+                          width: 140,
+                          height: 190,
+                          decoration: BoxDeco
