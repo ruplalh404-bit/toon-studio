@@ -39,6 +39,7 @@ enum ActionPreset {
   carryBasket,
   oxCart,
   cycle,
+  bikeRide,
   carDrive,
   pushCart,
   animalWalk,
@@ -68,6 +69,18 @@ class PartSlot {
     this.visible = true,
   });
 
+  PartSlot copy() => PartSlot(
+        path: path,
+        dx: dx,
+        dy: dy,
+        scaleX: scaleX,
+        scaleY: scaleY,
+        rotation: rotation,
+        opacity: opacity,
+        blur: blur,
+        visible: visible,
+      );
+
   Map<String, dynamic> toJson() => {
         'path': path,
         'dx': dx,
@@ -79,17 +92,29 @@ class PartSlot {
         'blur': blur,
         'visible': visible,
       };
+
+  void applyJson(Map<String, dynamic>? m) {
+    if (m == null) return;
+    path = m['path'] as String?;
+    dx = (m['dx'] as num?)?.toDouble() ?? dx;
+    dy = (m['dy'] as num?)?.toDouble() ?? dy;
+    scaleX = (m['scaleX'] as num?)?.toDouble() ?? scaleX;
+    scaleY = (m['scaleY'] as num?)?.toDouble() ?? scaleY;
+    rotation = (m['rotation'] as num?)?.toDouble() ?? rotation;
+    opacity = (m['opacity'] as num?)?.toDouble() ?? opacity;
+    blur = (m['blur'] as num?)?.toDouble() ?? blur;
+    visible = (m['visible'] as bool?) ?? visible;
+  }
 }
 
 class StudioCharacter {
   final String id;
   String name;
-  String viewMode = 'Front';
-  bool isAnimalOrBird = false;
+  String gender = 'Male'; // Male, Female, Animal, Bird
+  String viewMode = 'Front'; // Front, Side, Back
   bool flipLR = false;
   bool lipSync = true;
   bool pathLoop = true;
-  bool carMode = false;
 
   Emotion emotion = Emotion.neutral;
   ActionPreset action = ActionPreset.idle;
@@ -102,7 +127,7 @@ class StudioCharacter {
   double opacity = 1;
   double speed = 1;
 
-  final PartSlot hairBack = PartSlot(dy: -72, scaleX: 1.15, scaleY: 1.15);
+  final PartSlot hairBack = PartSlot(dy: -74, scaleX: 1.15, scaleY: 1.15);
   final PartSlot head = PartSlot(dy: -68);
   final PartSlot hairFront = PartSlot(dy: -84);
   final PartSlot beard = PartSlot(dy: -44, visible: false);
@@ -113,9 +138,10 @@ class StudioCharacter {
   final PartSlot legL = PartSlot(dx: -24, dy: 82);
   final PartSlot legR = PartSlot(dx: 24, dy: 82);
 
-  final PartSlot propR = PartSlot(dx: 12, dy: 42, visible: false);
-  final PartSlot propL = PartSlot(dx: -12, dy: 42, visible: false);
-  final PartSlot propMouth = PartSlot(dx: 42, dy: -50, visible: false);
+  final PartSlot vehicle = PartSlot(dx: 0, dy: 64, scaleX: 1.2, scaleY: 1.2, visible: false);
+  final PartSlot propR = PartSlot(dx: 16, dy: 28, visible: false); // ছাতা / লাঠি
+  final PartSlot propL = PartSlot(dx: -16, dy: 28, visible: false); // বাঁ হাতের প্রপ
+  final PartSlot propMouth = PartSlot(dx: 48, dy: -48, visible: false); // চিঠি / খবর
 
   final List<PartSlot> mouths = List.generate(8, (_) => PartSlot(dy: -50));
   final List<PartSlot> brows = List.generate(8, (_) => PartSlot(dy: -92));
@@ -133,12 +159,11 @@ class StudioCharacter {
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
+        'gender': gender,
         'viewMode': viewMode,
-        'isAnimalOrBird': isAnimalOrBird,
         'flipLR': flipLR,
         'lipSync': lipSync,
         'pathLoop': pathLoop,
-        'carMode': carMode,
         'emotion': emotion.name,
         'action': action.name,
         'x': x,
@@ -158,12 +183,65 @@ class StudioCharacter {
         'armR': armR.toJson(),
         'legL': legL.toJson(),
         'legR': legR.toJson(),
+        'vehicle': vehicle.toJson(),
         'propR': propR.toJson(),
         'propL': propL.toJson(),
         'propMouth': propMouth.toJson(),
         'mouths': mouths.map((e) => e.toJson()).toList(),
         'brows': brows.map((e) => e.toJson()).toList(),
       };
+
+  void applyJson(Map<String, dynamic> m) {
+    name = (m['name'] as String?) ?? name;
+    gender = (m['gender'] as String?) ?? gender;
+    viewMode = (m['viewMode'] as String?) ?? viewMode;
+    flipLR = (m['flipLR'] as bool?) ?? flipLR;
+    lipSync = (m['lipSync'] as bool?) ?? lipSync;
+    pathLoop = (m['pathLoop'] as bool?) ?? pathLoop;
+    final emoName = m['emotion'] as String?;
+    if (emoName != null) {
+      emotion = Emotion.values.firstWhere((e) => e.name == emoName, orElse: () => Emotion.neutral);
+    }
+    final actName = m['action'] as String?;
+    if (actName != null) {
+      action = ActionPreset.values.firstWhere((e) => e.name == actName, orElse: () => ActionPreset.idle);
+    }
+    x = (m['x'] as num?)?.toDouble() ?? x;
+    y = (m['y'] as num?)?.toDouble() ?? y;
+    scaleX = (m['scaleX'] as num?)?.toDouble() ?? scaleX;
+    scaleY = (m['scaleY'] as num?)?.toDouble() ?? scaleY;
+    rotation = (m['rotation'] as num?)?.toDouble() ?? rotation;
+    opacity = (m['opacity'] as num?)?.toDouble() ?? opacity;
+    speed = (m['speed'] as num?)?.toDouble() ?? speed;
+
+    hairBack.applyJson(m['hairBack'] as Map<String, dynamic>?);
+    head.applyJson(m['head'] as Map<String, dynamic>?);
+    hairFront.applyJson(m['hairFront'] as Map<String, dynamic>?);
+    beard.applyJson(m['beard'] as Map<String, dynamic>?);
+    eyes.applyJson(m['eyes'] as Map<String, dynamic>?);
+    body.applyJson(m['body'] as Map<String, dynamic>?);
+    armL.applyJson(m['armL'] as Map<String, dynamic>?);
+    armR.applyJson(m['armR'] as Map<String, dynamic>?);
+    legL.applyJson(m['legL'] as Map<String, dynamic>?);
+    legR.applyJson(m['legR'] as Map<String, dynamic>?);
+    vehicle.applyJson(m['vehicle'] as Map<String, dynamic>?);
+    propR.applyJson(m['propR'] as Map<String, dynamic>?);
+    propL.applyJson(m['propL'] as Map<String, dynamic>?);
+    propMouth.applyJson(m['propMouth'] as Map<String, dynamic>?);
+
+    final mList = m['mouths'] as List?;
+    if (mList != null) {
+      for (int i = 0; i < 8 && i < mList.length; i++) {
+        mouths[i].applyJson(mList[i] as Map<String, dynamic>?);
+      }
+    }
+    final bList = m['brows'] as List?;
+    if (bList != null) {
+      for (int i = 0; i < 8 && i < bList.length; i++) {
+        brows[i].applyJson(bList[i] as Map<String, dynamic>?);
+      }
+    }
+  }
 }
 
 class SceneItem {
@@ -260,6 +338,8 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         return c.legL;
       case 'legR':
         return c.legR;
+      case 'vehicle':
+        return c.vehicle;
       case 'propR':
         return c.propR;
       case 'propL':
@@ -283,18 +363,49 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     _toast('$key PNG attached');
   }
 
-  Future<void> _saveProjectJson() async {
+  Future<File> _rigSaveFile() async {
+    final dir = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
+    return File('${dir.path}/my_toon_studio_rig.json');
+  }
+
+  Future<void> _saveRigJson() async {
     try {
-      final dir = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
-      final f = File('${dir.path}/my_toon_studio_${DateTime.now().millisecondsSinceEpoch}.json');
+      final f = await _rigSaveFile();
       await f.writeAsString(jsonEncode({
         'scene': _scene.title,
         'characters': _chars.map((e) => e.toJson()).toList(),
       }));
       setState(() => _lastSaved = f.path);
-      _toast('Project JSON saved');
+      _toast('Rig & Project saved');
     } catch (e) {
-      _toast('JSON error: $e');
+      _toast('Save error: $e');
+    }
+  }
+
+  Future<void> _loadRigJson() async {
+    try {
+      final f = await _rigSaveFile();
+      if (!await f.exists()) {
+        _toast('No saved rig found');
+        return;
+      }
+      final data = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      final list = data['characters'] as List?;
+      if (list != null && list.isNotEmpty) {
+        setState(() {
+          _chars.clear();
+          for (int i = 0; i < list.length; i++) {
+            final item = list[i] as Map<String, dynamic>;
+            final sc = StudioCharacter((item['id'] as String?) ?? 'c${i + 1}', (item['name'] as String?) ?? 'Hero ${i + 1}');
+            sc.applyJson(item);
+            _chars.add(sc);
+          }
+          _selectedChar = 0;
+        });
+        _toast('Saved rig loaded');
+      }
+    } catch (e) {
+      _toast('Load error: $e');
     }
   }
 
@@ -320,7 +431,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
           double step = 0;
           switch (c.action) {
             case ActionPreset.run:
-              step = 2.7;
+              step = 2.8;
               break;
             case ActionPreset.walk:
             case ActionPreset.pushCart:
@@ -330,8 +441,11 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
             case ActionPreset.cycle:
               step = 2.2;
               break;
+            case ActionPreset.bikeRide:
+              step = 2.9;
+              break;
             case ActionPreset.carDrive:
-              step = 3.5;
+              step = 3.6;
               break;
             case ActionPreset.oxCart:
               step = 1.1;
@@ -341,8 +455,8 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
           }
           if (step > 0 && c.pathLoop) {
             c.x += (c.flipLR ? -step : step) * c.speed;
-            if (c.x > 165) c.x = -165;
-            if (c.x < -165) c.x = 165;
+            if (c.x > 170) c.x = -170;
+            if (c.x < -170) c.x = 170;
           }
         }
       });
@@ -428,15 +542,9 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       appBar: AppBar(
         title: const Text('My Toon Studio'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.wallpaper),
-            onPressed: () async {
-              final p = await _pickFile('image/*');
-              if (p != null) setState(() => _scene.bgPath = p);
-            },
-          ),
-          IconButton(icon: const Icon(Icons.save), onPressed: _saveProjectJson),
-          IconButton(icon: const Icon(Icons.photo_library), onPressed: _snapshotPng),
+          IconButton(icon: const Icon(Icons.save), tooltip: 'Save Rig', onPressed: _saveRigJson),
+          IconButton(icon: const Icon(Icons.folder_open), tooltip: 'Load Rig', onPressed: _loadRigJson),
+          IconButton(icon: const Icon(Icons.photo_library), tooltip: 'PNG', onPressed: _snapshotPng),
         ],
       ),
       body: Column(
@@ -445,11 +553,13 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
             child: Row(
               children: [
-                Text(
-                  '${_scene.title} | $_fps FPS | F:$_frame | Audio:$_audioName',
-                  style: const TextStyle(fontSize: 11),
+                Expanded(
+                  child: Text(
+                    '${_c.name} (${_c.gender}) | $_fps FPS | F:$_frame | Audio:$_audioName',
+                    style: const TextStyle(fontSize: 11),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                const Spacer(),
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.person_add),
@@ -538,124 +648,4 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
               runSpacing: 4,
               children: [
                 for (final k in [
-                  'hairBack',
-                  'head',
-                  'hairFront',
-                  'beard',
-                  'eyes',
-                  'body',
-                  'armL',
-                  'armR',
-                  'legL',
-                  'legR',
-                  'propR',
-                  'propL',
-                  'propMouth',
-                ])
-                  ChoiceChip(
-                    label: Text(k),
-                    selected: _selectedPartKey == k,
-                    onSelected: (_) => setState(() => _selectedPartKey = k),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              children: [
-                FilledButton.icon(
-                  onPressed: () => _attachPart(_selectedPartKey),
-                  icon: const Icon(Icons.add_photo_alternate),
-                  label: Text('Attach $_selectedPartKey'),
-                ),
-                Switch(value: slot.visible, onChanged: (v) => setState(() => slot.visible = v)),
-              ],
-            ),
-            _slider('Part X', slot.dx, -140, 140, (v) => slot.dx = v),
-            _slider('Part Y', slot.dy, -140, 140, (v) => slot.dy = v),
-            _slider('Scale X', slot.scaleX, 0.3, 2.5, (v) => slot.scaleX = v),
-            _slider('Scale Y', slot.scaleY, 0.3, 2.5, (v) => slot.scaleY = v),
-          ],
-        );
-
-      case StudioTab.characters:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final mode in ['Front', 'Side', 'Back'])
-                  ChoiceChip(
-                    label: Text(mode),
-                    selected: c.viewMode == mode,
-                    onSelected: (_) => setState(() => c.viewMode = mode),
-                  ),
-              ],
-            ),
-            SwitchListTile(
-              dense: true,
-              title: const Text('Lip-Sync'),
-              value: c.lipSync,
-              onChanged: (v) => setState(() => c.lipSync = v),
-            ),
-            SwitchListTile(
-              dense: true,
-              title: const Text('Flip L/R'),
-              value: c.flipLR,
-              onChanged: (v) => setState(() => c.flipLR = v),
-            ),
-            SwitchListTile(
-              dense: true,
-              title: const Text('Animal / Bird Rig'),
-              value: c.isAnimalOrBird,
-              onChanged: (v) => setState(() => c.isAnimalOrBird = v),
-            ),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                for (final e in Emotion.values)
-                  ChoiceChip(
-                    label: Text(e.name),
-                    selected: c.emotion == e,
-                    onSelected: (_) => setState(() => c.emotion = e),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            const Text('8 Mouth / 8 Eyebrow PNGs', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-            Wrap(
-              spacing: 4,
-              children: [
-                for (int i = 0; i < 8; i++)
-                  ActionChip(
-                    label: Text('M${i + 1}${c.mouths[i].path != null ? "✓" : ""}'),
-                    onPressed: () => _attachPart('mouth_$i'),
-                  ),
-              ],
-            ),
-            Wrap(
-              spacing: 4,
-              children: [
-                for (int i = 0; i < 8; i++)
-                  ActionChip(
-                    label: Text('B${i + 1}${c.brows[i].path != null ? "✓" : ""}'),
-                    onPressed: () => _attachPart('brow_$i'),
-                  ),
-              ],
-            ),
-          ],
-        );
-
-      case StudioTab.library:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 6,
-              children: [
-                FilledButton.icon(
-                  onPressed: () => setState(() {
-                    _chars.add(StudioCharacter('c${_chars.length + 1}', 'Hero ${_chars.length + 1}')..x = 60);
-                    _selectedChar = _chars.l
+              
