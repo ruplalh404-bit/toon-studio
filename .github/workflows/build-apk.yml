@@ -8,53 +8,44 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repo
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+      - name: Backup custom main.dart
+        run: |
+          mkdir -p /tmp/toon_backup
+          if [ -f "lib/main.dart" ]; then
+            cp -f lib/main.dart /tmp/toon_backup/main.dart
+          fi
 
-      - uses: subosito/flutter-action@v2
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.24.5'
           channel: 'stable'
 
       - name: Clean & create Android project
         run: |
-          rm -rf android
-          flutter create --platforms=android --project-name my_toon_studio --org com.mytoonstudio --android-language kotlin .
+          flutter create --org com.mytoonstudio --project-name my_toon_studio .
 
-      - name: Set SDK 35 & permissions
+      - name: Restore custom main.dart
         run: |
-          sed -i 's/compileSdk flutter.compileSdkVersion/compileSdk 35/g' android/app/build.gradle || true
-          sed -i 's/targetSdk flutter.targetSdkVersion/targetSdk 35/g' android/app/build.gradle || true
-          python3 - <<'PY'
-          from pathlib import Path
-          m = Path("android/app/src/main/AndroidManifest.xml")
-          if m.exists():
-              t = m.read_text()
-              perms = (
-                  '    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n'
-                  '    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>\n'
-              )
-              if "READ_MEDIA_IMAGES" not in t and "</manifest>" in t:
-                  m.write_text(t.replace("</manifest>", perms + "</manifest>"))
-          PY
+          mkdir -p lib
+          if [ -f "/tmp/toon_backup/main.dart" ]; then
+            cp -f /tmp/toon_backup/main.dart lib/main.dart
+          fi
+          grep -n "MyToonStudioApp" lib/main.dart
 
       - name: Write MainActivity.kt
         run: |
-          mkdir -p android/app/src/main/kotlin/com/mytoonstudio/my_toon_studio
-          cat <<'EOF' > android/app/src/main/kotlin/com/mytoonstudio/my_toon_studio/MainActivity.kt
-          package com.mytoonstudio.my_toon_studio
+          mkdir -p android/app/src/main/kotlin/com/mytoonstudio
+          cat << 'EOF' > android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt
+          package com.mytoonstudio
 
           import android.app.Activity
           import android.content.ContentValues
           import android.content.Intent
-          import android.graphics.Bitmap
-          import android.graphics.BitmapFactory
           import android.media.MediaCodec
           import android.media.MediaCodecInfo
           import android.media.MediaFormat
@@ -62,9 +53,7 @@ jobs:
           import android.media.MediaPlayer
           import android.net.Uri
           import android.os.Build
-          import android.os.Environment
           import android.provider.MediaStore
-          import android.provider.OpenableColumns
           import io.flutter.embedding.android.FlutterActivity
           import io.flutter.embedding.engine.FlutterEngine
           import io.flutter.plugin.common.MethodChannel
@@ -73,201 +62,178 @@ jobs:
           import java.io.FileOutputStream
 
           class MainActivity : FlutterActivity() {
-              private val channelName = "com.mytoonstudio/media"
-              private var pendingResult: MethodChannel.Result? = null
-              private var mediaPlayer: MediaPlayer? = null
+            private val channelName = "com.mytoonstudio/media"
+            private var pendingPick: MethodChannel.Result? = null
+            private var player: MediaPlayer? = null
 
-              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-                  super.configureFlutterEngine(flutterEngine)
-                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
-                      when (call.method) {
-                          "pickFile" -> {
-                              val mime = call.argument<String>("mime") ?: "*/*"
-                              pendingResult = result
-                              val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                                  type = mime
-                                  addCategory(Intent.CATEGORY_OPENABLE)
-                              }
-                              startActivityForResult(Intent.createChooser(intent, "Select File"), 9001)
-                          }
-                          "playAudio" -> {
-                              val path = call.argument<String>("path")
-                              val vol = (call.argument<Double>("volume") ?: 0.8).toFloat()
-                              if (path != null) {
-                                  try {
-                                      mediaPlayer?.release()
-                                      mediaPlayer = MediaPlayer().apply {
-                                          setDataSource(path)
-                                          setVolume(vol, vol)
-                                          prepare()
-                                          start()
-                                      }
-                                  } catch (_: Exception) {}
-                              }
-                              result.success(true)
-                          }
-                          "pauseAudio" -> {
-                              try { mediaPlayer?.pause() } catch (_: Exception) {}
-                              result.success(true)
-                          }
-                          "setVolume" -> {
-                              val vol = (call.argument<Double>("volume") ?: 0.8).toFloat()
-                              try { mediaPlayer?.setVolume(vol, vol) } catch (_: Exception) {}
-                              result.success(true)
-                          }
-                          "releaseAudio" -> {
-                              try { mediaPlayer?.release() } catch (_: Exception) {}
-                              mediaPlayer = null
-                              result.success(true)
-                          }
-                          "savePngToGallery" -> {
-                              val path = call.argument<String>("path") ?: ""
-                              val name = call.argument<String>("name") ?: "toon.png"
-                              result.success(savePng(File(path), name))
-                          }
-                          "exportMp4" -> {
-                              val frames = call.argument<List<String>>("frames") ?: emptyList()
-                              val fps = call.argument<Int>("fps") ?: 30
-                              val width = call.argument<Int>("width") ?: 1280
-                              val height = call.argument<Int>("height") ?: 720
-                              try {
-                                  result.success(encodeFramesToMp4(frames, fps, width, height))
-                              } catch (e: Exception) {
-                                  result.error("MP4_ERR", e.message, null)
-                              }
-                          }
-                          else -> result.notImplemented()
+            override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+              super.configureFlutterEngine(flutterEngine)
+              MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+                .setMethodCallHandler { call, result ->
+                  when (call.method) {
+                    "pickFile" -> {
+                      pendingPick = result
+                      val mime = call.argument<String>("mime") ?: "*/*"
+                      val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        type = mime
+                        addCategory(Intent.CATEGORY_OPENABLE)
                       }
-                  }
-              }
-
-              override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-                  super.onActivityResult(requestCode, resultCode, data)
-                  if (requestCode == 9001) {
-                      val cb = pendingResult
-                      pendingResult = null
-                      if (resultCode == Activity.RESULT_OK && data?.data != null) {
-                          val uri: Uri = data.data!!
-                          val copied = copyUriToCache(uri)
-                          cb?.success(mapOf("path" to copied.absolutePath, "name" to queryName(uri)))
-                      } else {
-                          cb?.success(null)
+                      startActivityForResult(Intent.createChooser(intent, "Select file"), 7001)
+                    }
+                    "playAudio" -> {
+                      val path = call.argument<String>("path") ?: return@setMethodCallHandler result.error("NO_PATH", null, null)
+                      val vol = (call.argument<Double>("volume") ?: 0.85).toFloat()
+                      player?.release()
+                      player = MediaPlayer().apply {
+                        setDataSource(path)
+                        setVolume(vol, vol)
+                        isLooping = false
+                        prepare()
+                        start()
                       }
+                      result.success(true)
+                    }
+                    "setVolume" -> {
+                      val vol = (call.argument<Double>("volume") ?: 0.85).toFloat()
+                      player?.setVolume(vol, vol)
+                      result.success(true)
+                    }
+                    "pauseAudio" -> {
+                      player?.pause()
+                      result.success(true)
+                    }
+                    "releaseAudio" -> {
+                      player?.release()
+                      player = null
+                      result.success(true)
+                    }
+                    "savePngToGallery" -> {
+                      val path = call.argument<String>("path") ?: return@setMethodCallHandler result.error("NO_PATH", null, null)
+                      val name = call.argument<String>("name") ?: "toon.png"
+                      result.success(saveToMediaStore(File(path), name, "image/png", MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "Pictures/MyToonStudio"))
+                    }
+                    "exportMp4" -> {
+                      val frames = call.argument<List<String>>("frames") ?: emptyList()
+                      val fps = call.argument<Int>("fps") ?: 30
+                      val width = call.argument<Int>("width") ?: 1280
+                      val height = call.argument<Int>("height") ?: 720
+                      result.success(encodeMp4(frames, fps, width, height))
+                    }
+                    else -> result.notImplemented()
                   }
-              }
+                }
+            }
 
-              private fun queryName(uri: Uri): String {
-                  contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                      val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                      if (idx >= 0 && cursor.moveToFirst()) return cursor.getString(idx)
-                  }
-                  return uri.lastPathSegment ?: "file"
-              }
-
-              private fun copyUriToCache(uri: Uri): File {
-                  val safeName = queryName(uri).replace(Regex("[^A-Za-z0-9._-]"), "_")
-                  val out = File(cacheDir, "picked_${System.currentTimeMillis()}_$safeName")
+            override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+              super.onActivityResult(requestCode, resultCode, data)
+              if (requestCode == 7001) {
+                val res = pendingPick
+                pendingPick = null
+                if (resultCode == Activity.RESULT_OK && data?.data != null) {
+                  val uri: Uri = data.data!!
+                  val outFile = File(cacheDir, "picked_${System.currentTimeMillis()}")
                   contentResolver.openInputStream(uri)?.use { input ->
-                      FileOutputStream(out).use { output -> input.copyTo(output) }
+                    FileOutputStream(outFile).use { output -> input.copyTo(output) }
                   }
-                  return out
+                  res?.success(mapOf("path" to outFile.absolutePath))
+                } else {
+                  res?.success(null)
+                }
               }
+            }
 
-              private fun savePng(file: File, name: String): String {
-                  if (!file.exists()) return file.absolutePath
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                      val values = ContentValues().apply {
-                          put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                          put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                          put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/MyToonStudio")
-                      }
-                      val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                          ?: return file.absolutePath
-                      contentResolver.openOutputStream(uri)?.use { out ->
-                          FileInputStream(file).use { it.copyTo(out) }
-                      }
-                      return "Pictures/MyToonStudio/$name"
-                  }
-                  return file.absolutePath
+            private fun saveToMediaStore(file: File, displayName: String, mime: String, collection: Uri, relDir: String): String {
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                  put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                  put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                  put(MediaStore.MediaColumns.RELATIVE_PATH, relDir)
+                }
+                val uri = contentResolver.insert(collection, values) ?: return file.absolutePath
+                contentResolver.openOutputStream(uri)?.use { out ->
+                  FileInputStream(file).use { inp -> inp.copyTo(out) }
+                }
+                return "$relDir/$displayName"
               }
+              return file.absolutePath
+            }
 
-              private fun encodeFramesToMp4(frames: List<String>, fps: Int, width: Int, height: Int): String {
-                  if (frames.isEmpty()) throw IllegalArgumentException("No frames")
-                  val w = if (width % 2 == 0) width else width - 1
-                  val h = if (height % 2 == 0) height else height - 1
-                  val tempFile = File(cacheDir, "my_toon_${System.currentTimeMillis()}.mp4")
-                  val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
-                      setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                      setInteger(MediaFormat.KEY_BIT_RATE, 6_000_000)
-                      setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-                      setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-                  }
-                  val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-                  encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-                  val inputSurface = encoder.createInputSurface()
-                  encoder.start()
-                  val muxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-                  var trackIndex = -1
-                  var muxerStarted = false
-                  val bufferInfo = MediaCodec.BufferInfo()
-                  fun drain(eos: Boolean) {
-                      if (eos) encoder.signalEndOfInputStream()
-                      while (true) {
-                          val outIndex = encoder.dequeueOutputBuffer(bufferInfo, 10_000)
-                          if (outIndex == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                              if (!eos) break
-                          } else if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                              trackIndex = muxer.addTrack(encoder.outputFormat)
-                              muxer.start()
-                              muxerStarted = true
-                          } else if (outIndex >= 0) {
-                              val data = encoder.getOutputBuffer(outIndex) ?: continue
-                              if (bufferInfo.size > 0 && muxerStarted) {
-                                  data.position(bufferInfo.offset)
-                                  data.limit(bufferInfo.offset + bufferInfo.size)
-                                  muxer.writeSampleData(trackIndex, data, bufferInfo)
-                              }
-                              encoder.releaseOutputBuffer(outIndex, false)
-                              if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break
-                          }
-                      }
-                  }
-                  for (path in frames) {
-                      val bmp = BitmapFactory.decodeFile(path) ?: continue
-                      val scaled = Bitmap.createScaledBitmap(bmp, w, h, true)
-                      val canvas = inputSurface.lockCanvas(null)
-                      canvas.drawBitmap(scaled, 0f, 0f, null)
-                      inputSurface.unlockCanvasAndPost(canvas)
-                      scaled.recycle()
-                      bmp.recycle()
-                      drain(false)
-                  }
-                  drain(true)
-                  encoder.stop()
-                  encoder.release()
-                  inputSurface.release()
-                  if (muxerStarted) muxer.stop()
-                  muxer.release()
-                  val outName = "my_toon_${System.currentTimeMillis()}.mp4"
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                      val values = ContentValues().apply {
-                          put(MediaStore.Video.Media.DISPLAY_NAME, outName)
-                          put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                          put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/MyToonStudio")
-                      }
-                      val uri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-                          ?: return tempFile.absolutePath
-                      contentResolver.openOutputStream(uri)?.use { out ->
-                          FileInputStream(tempFile).use { it.copyTo(out) }
-                      }
-                      return "Movies/MyToonStudio/$outName"
-                  }
-                  return tempFile.absolutePath
+            private fun encodeMp4(frames: List<String>, fps: Int, width: Int, height: Int): String {
+              val tempFile = File(cacheDir, "export_${System.currentTimeMillis()}.mp4")
+              if (frames.isEmpty()) return tempFile.absolutePath
+              val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
+                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.COLOR_FormatSurface)
+                setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000)
+                setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
               }
+              val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+              encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+              val inputSurface = encoder.createInputSurface()
+              encoder.start()
+              val muxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+              val info = MediaCodec.BufferInfo()
+              var trackIndex = -1
+              var muxerStarted = false
+              val frameUs = 1_000_000L / fps.coerceAtLeast(1)
+
+              for (i in frames.indices) {
+                val bmp = android.graphics.BitmapFactory.decodeFile(frames[i]) ?: continue
+                val scaled = android.graphics.Bitmap.createScaledBitmap(bmp, width, height, true)
+                val canvas = inputSurface.lockCanvas(null)
+                canvas.drawBitmap(scaled, 0f, 0f, null)
+                inputSurface.unlockCanvasAndPost(canvas)
+                drainEncoder(encoder, muxer, info, false, { trackIndex = it }, { muxerStarted = it })
+                scaled.recycle()
+                bmp.recycle()
+              }
+              encoder.signalEndOfInputStream()
+              drainEncoder(encoder, muxer, info, true, { trackIndex = it }, { muxerStarted = it })
+              encoder.stop()
+              encoder.release()
+              inputSurface.release()
+              if (muxerStarted) muxer.stop()
+              muxer.release()
+
+              val outName = "my_toon_${System.currentTimeMillis()}.mp4"
+              return saveToMediaStore(tempFile, outName, "video/mp4", MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "Movies/MyToonStudio")
+            }
+
+            private fun drainEncoder(
+              encoder: MediaCodec,
+              muxer: MediaMuxer,
+              info: MediaCodec.BufferInfo,
+              endOfStream: Boolean,
+              setTrack: (Int) -> Unit,
+              setStarted: (Boolean) -> Unit
+            ) {
+              var track = -1
+              var started = false
+              while (true) {
+                val idx = encoder.dequeueOutputBuffer(info, 10_000)
+                if (idx == MediaCodec.INFO_TRY_AGAIN_LATER) {
+                  if (!endOfStream) break
+                } else if (idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                  track = muxer.addTrack(encoder.outputFormat)
+                  setTrack(track)
+                  muxer.start()
+                  started = true
+                  setStarted(true)
+                } else if (idx >= 0) {
+                  val buf = encoder.getOutputBuffer(idx)
+                  if (buf != null && info.size > 0) {
+                    buf.position(info.offset)
+                    buf.limit(info.offset + info.size)
+                    if (started) muxer.writeSampleData(track, buf, info)
+                  }
+                  encoder.releaseOutputBuffer(idx, false)
+                  if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break
+                }
+              }
+            }
           }
           EOF
-          
-          
+
       - name: Get dependencies
         run: flutter pub get
 
@@ -279,6 +245,4 @@ jobs:
         with:
           name: my-toon-studio-arm64-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-          
-      
           
