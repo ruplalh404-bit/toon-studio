@@ -10,75 +10,135 @@ import 'package:path_provider/path_provider.dart';
 
 void main() => runApp(const MyToonStudioApp());
 
-enum StudioTab { parts, characters, library, scenes, properties, audio, timeline, exportTab }
-enum CharacterView { front, side, back }
+enum StudioTab { rigParts, expressions, actions, vehicles, blurVfx, audio, exportTab }
+
+enum Emotion { neutral, talk, angry, silent, happy, sad, fear, surprised }
+
+enum ActionPreset {
+  idle,
+  walk,
+  run,
+  sit,
+  stand,
+  sleep,
+  eat,
+  drinkTea,
+  phoneCall,
+  digHoe,
+  cutGrass,
+  drawWell,
+  carryBasket,
+  oxCart,
+  cycle,
+  carDrive,
+  pushCart,
+  animalWalk,
+  birdFlap,
+}
+
+class PartTransform {
+  String? path;
+  double dx;
+  double dy;
+  double scale;
+  double blur;
+  bool visible;
+
+  PartTransform({
+    this.path,
+    this.dx = 0,
+    this.dy = 0,
+    this.scale = 1,
+    this.blur = 0,
+    this.visible = true,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'path': path,
+        'dx': dx,
+        'dy': dy,
+        'scale': scale,
+        'blur': blur,
+        'visible': visible,
+      };
+}
 
 class StudioActor {
   final String id;
   String name;
-  String category;
-
-  // Modular transparent PNG parts
-  String? headPng;
-  String? bodyPng;
-  String? mouthClosedPng;
-  String? mouthOpenPng;
-  String? armLeftPng;
-  String? armRightPng;
-  String? legLeftPng;
-  String? legRightPng;
-
-  CharacterView view = CharacterView.front;
-  bool lipSync = true;
-  bool carMode = false;
+  bool isAnimalOrBird = false;
   bool flipLR = false;
-  bool pathMotion = false;
-  bool chromaKey = true;
+  bool lipSync = true;
+  bool autoActionMotion = true;
 
-  double posX = 0;
-  double posY = 0;
-  double scaleX = 1;
-  double scaleY = 1;
+  Emotion emotion = Emotion.neutral;
+  ActionPreset action = ActionPreset.idle;
+
+  double stageX = 0;
+  double stageY = 0;
+  double stageScale = 1;
   double rotationDeg = 0;
-  double opacity = 1;
-  double blur = 0;
   double speed = 1;
 
-  StudioActor(this.id, this.name, {this.category = 'Humans'});
+  // Core body + hair + beard
+  final PartTransform hairBack = PartTransform(dy: -72, scale: 1.15);
+  final PartTransform head = PartTransform(dy: -68);
+  final PartTransform beard = PartTransform(dy: -44, visible: false);
+  final PartTransform eyes = PartTransform(dy: -78);
+  final PartTransform hairFront = PartTransform(dy: -84);
+  final PartTransform body = PartTransform(dy: 10);
+  final PartTransform armL = PartTransform(dx: -54, dy: 14);
+  final PartTransform armR = PartTransform(dx: 54, dy: 14);
+  final PartTransform legL = PartTransform(dx: -24, dy: 82);
+  final PartTransform legR = PartTransform(dx: 24, dy: 82);
 
-  StudioActor copy(String newId) => StudioActor(newId, '$name+', category: category)
-    ..headPng = headPng
-    ..bodyPng = bodyPng
-    ..mouthClosedPng = mouthClosedPng
-    ..mouthOpenPng = mouthOpenPng
-    ..armLeftPng = armLeftPng
-    ..armRightPng = armRightPng
-    ..legLeftPng = legLeftPng
-    ..legRightPng = legRightPng
-    ..view = view
-    ..lipSync = lipSync
-    ..carMode = carMode
-    ..flipLR = flipLR
-    ..pathMotion = pathMotion
-    ..chromaKey = chromaKey
-    ..posX = posX + 18
-    ..posY = posY
-    ..scaleX = scaleX
-    ..scaleY = scaleY
-    ..rotationDeg = rotationDeg
-    ..opacity = opacity
-    ..blur = blur
-    ..speed = speed;
+  // Separate props: Right hand, Left hand, Mouth (e.g. bird carrying letter/news)
+  final PartTransform propR = PartTransform(dx: 12, dy: 42, visible: false);
+  final PartTransform propL = PartTransform(dx: -12, dy: 42, visible: false);
+  final PartTransform propMouth = PartTransform(dx: 42, dy: -50, visible: false);
+
+  // 8 Mouths & 8 Eyebrows
+  final List<PartTransform> mouths = List.generate(8, (_) => PartTransform(dy: -50));
+  final List<PartTransform> brows = List.generate(8, (_) => PartTransform(dy: -92));
+
+  StudioActor(this.id, this.name);
+
+  PartTransform activeMouth(bool talkOpen) {
+    if (emotion == Emotion.silent) return mouths[3];
+    if (emotion == Emotion.talk && lipSync) return mouths[talkOpen ? 1 : 0];
+    return mouths[emotion.index.clamp(0, 7)];
+  }
+
+  PartTransform activeBrow() => brows[emotion.index.clamp(0, 7)];
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
-        'view': view.name,
-        'posX': posX,
-        'posY': posY,
-        'scaleX': scaleX,
-        'scaleY': scaleY,
+        'isAnimalOrBird': isAnimalOrBird,
+        'flipLR': flipLR,
+        'lipSync': lipSync,
+        'emotion': emotion.name,
+        'action': action.name,
+        'stageX': stageX,
+        'stageY': stageY,
+        'stageScale': stageScale,
         'rotationDeg': rotationDeg,
+        'speed': speed,
+        'hairBack': hairBack.toJson(),
+        'head': head.toJson(),
+        'beard': beard.toJson(),
+        'eyes': eyes.toJson(),
+        'hairFront': hairFront.toJson(),
+        'body': body.toJson(),
+        'armL': armL.toJson(),
+        'armR': armR.toJson(),
+        'legL': legL.toJson(),
+        'legR': legR.toJson(),
+        'propR': propR.toJson(),
+        'propL': propL.toJson(),
+        'propMouth': propMouth.toJson(),
+        'mouths': mouths.map((e) => e.toJson()).toList(),
+        'brows': brows.map((e) => e.toJson()).toList(),
       };
 }
 
@@ -101,111 +161,102 @@ class StudioHome extends StatefulWidget {
 
 class _StudioHomeState extends State<StudioHome> {
   static const _channel = MethodChannel('com.mytoonstudio/media');
-
   final GlobalKey _stageKey = GlobalKey();
-  StudioTab _tab = StudioTab.parts;
 
-  final List<StudioActor> _library = [
-    StudioActor('l1', 'Hero', category: 'Humans'),
-    StudioActor('l2', 'Car Prop', category: 'Props')..carMode = true,
-    StudioActor('l3', 'Loop Walk', category: 'Loopers')..pathMotion = true,
-  ];
-  final List<StudioActor> _stage = [StudioActor('a1', 'Actor 1')];
+  StudioTab _tab = StudioTab.rigParts;
+  final List<StudioActor> _actors = [StudioActor('a1', 'Character 1')];
   int _selected = 0;
+  String _selectedPartKey = 'head';
 
-  String? _bgImagePath;
-  int _bgIndex = 1; // 0: light, 1: green screen, 2: dark, 3: teal
+  String? _bgPath;
   int _fps = 30;
   int _frame = 0;
-  int _shots = 0;
+  int _exportMinutes = 1;
   String? _audioPath;
-  String _audioLabel = 'None';
+  String _audioName = 'None';
   double _volume = 0.8;
   String _lastSaved = '';
   bool _playing = false;
   bool _rendering = false;
   Timer? _timer;
 
-  static const _bgs = [
-    Color(0xFFF3EFEA),
-    Color(0xFF00B140),
-    Color(0xFF0F172A),
-    Color(0xFF0F766E),
-  ];
-
-  StudioActor get _actor => _stage[_selected.clamp(0, _stage.length - 1)];
+  StudioActor get _actor => _actors[_selected.clamp(0, _actors.length - 1)];
 
   void _toast(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  Future<String?> _pickImage({String mime = 'image/png'}) async {
+  Future<String?> _pickFile(String mime) async {
     try {
       final res = await _channel.invokeMethod('pickFile', {'mime': mime});
       return res?['path'] as String?;
     } catch (e) {
-      _toast('Pick failed: $e');
+      _toast('Pick error: $e');
       return null;
     }
   }
 
-  Future<void> _setPart(String key) async {
-    final path = await _pickImage(mime: 'image/*');
+  PartTransform _partByKey(StudioActor a, String key) {
+    if (key.startsWith('mouth_')) {
+      final idx = int.tryParse(key.split('_').last) ?? 0;
+      return a.mouths[idx.clamp(0, 7)];
+    }
+    if (key.startsWith('brow_')) {
+      final idx = int.tryParse(key.split('_').last) ?? 0;
+      return a.brows[idx.clamp(0, 7)];
+    }
+    switch (key) {
+      case 'hairBack':
+        return a.hairBack;
+      case 'hairFront':
+        return a.hairFront;
+      case 'beard':
+        return a.beard;
+      case 'eyes':
+        return a.eyes;
+      case 'body':
+        return a.body;
+      case 'armL':
+        return a.armL;
+      case 'armR':
+        return a.armR;
+      case 'legL':
+        return a.legL;
+      case 'legR':
+        return a.legR;
+      case 'propR':
+        return a.propR;
+      case 'propL':
+        return a.propL;
+      case 'propMouth':
+        return a.propMouth;
+      default:
+        return a.head;
+    }
+  }
+
+  Future<void> _attachPartPng(String key) async {
+    final path = await _pickFile('image/*');
     if (path == null) return;
-    final a = _actor;
     setState(() {
-      switch (key) {
-        case 'head':
-          a.headPng = path;
-          break;
-        case 'body':
-          a.bodyPng = path;
-          break;
-        case 'mouthClosed':
-          a.mouthClosedPng = path;
-          break;
-        case 'mouthOpen':
-          a.mouthOpenPng = path;
-          break;
-        case 'armL':
-          a.armLeftPng = path;
-          break;
-        case 'armR':
-          a.armRightPng = path;
-          break;
-        case 'legL':
-          a.legLeftPng = path;
-          break;
-        case 'legR':
-          a.legRightPng = path;
-          break;
-      }
+      _selectedPartKey = key;
+      final p = _partByKey(_actor, key);
+      p.path = path;
+      p.visible = true;
     });
     _toast('$key PNG attached');
   }
 
-  Future<void> _pickBg() async {
-    final path = await _pickImage(mime: 'image/*');
-    if (path == null) return;
-    setState(() => _bgImagePath = path);
-    _toast('Background PNG loaded');
-  }
-
-  Future<void> _pickAudio() async {
+  Future<void> _saveRigJson() async {
     try {
-      final res = await _channel.invokeMethod('pickFile', {'mime': 'audio/*'});
-      final path = res?['path'] as String?;
-      final name = (res?['name'] as String?) ?? 'audio.mp3';
-      if (path == null) return;
-      setState(() {
-        _audioPath = path;
-        _audioLabel = name;
-      });
-      await _channel.invokeMethod('setVolume', {'volume': _volume});
-      _toast('Audio loaded: $name');
+      final dir = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
+      final file = File('${dir.path}/rig_${_actor.id}_${DateTime.now().millisecondsSinceEpoch}.json');
+      await file.writeAsString(jsonEncode(_actor.toJson()));
+      setState(() => _lastSaved = file.path);
+      _toast('Rig saved');
     } catch (e) {
-      _toast('Audio pick failed: $e');
+      _toast('Save failed: $e');
     }
   }
 
@@ -226,12 +277,21 @@ class _StudioHomeState extends State<StudioHome> {
     setState(() => _playing = true);
     _timer = Timer.periodic(Duration(milliseconds: (1000 / _fps).round().clamp(16, 100)), (_) {
       setState(() {
-        _frame = (_frame + 1) % 300;
-        for (final a in _stage) {
-          if (a.pathMotion || a.carMode) {
-            a.posX += (a.flipLR ? -1.4 : 1.4) * a.speed;
-            if (a.posX > 110) a.posX = -110;
-            if (a.posX < -110) a.posX = 110;
+        _frame++;
+        for (final a in _actors) {
+          if (!a.autoActionMotion) continue;
+          final moveSpeed = switch (a.action) {
+            ActionPreset.run => 2.6,
+            ActionPreset.walk || ActionPreset.pushCart || ActionPreset.animalWalk => 1.3,
+            ActionPreset.cycle => 2.2,
+            ActionPreset.carDrive => 3.5,
+            ActionPreset.oxCart => 1.0,
+            _ => 0.0,
+          };
+          if (moveSpeed > 0) {
+            a.stageX += (a.flipLR ? -moveSpeed : moveSpeed) * a.speed;
+            if (a.stageX > 150) a.stageX = -150;
+            if (a.stageX < -150) a.stageX = 150;
           }
         }
       });
@@ -243,25 +303,23 @@ class _StudioHomeState extends State<StudioHome> {
       final b = _stageKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (b == null) return;
       final img = await b.toImage(pixelRatio: 2.0);
-      final data = await img.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null) return;
+      final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+      if (bytes == null) return;
       final dir = await getTemporaryDirectory();
       final name = 'toon_snap_${DateTime.now().millisecondsSinceEpoch}.png';
-      final out = File('${dir.path}/$name');
-      await out.writeAsBytes(data.buffer.asUint8List());
-      final saved = await _channel.invokeMethod<String>('savePngToGallery', {'path': out.path, 'name': name});
-      setState(() {
-        _shots++;
-        _lastSaved = saved ?? 'Pictures/MyToonStudio/$name';
-      });
-      _toast('Saved to Gallery: $_lastSaved');
+      final f = File('${dir.path}/$name');
+      await f.writeAsBytes(bytes.buffer.asUint8List());
+      final saved = await _channel.invokeMethod<String>('savePngToGallery', {'path': f.path, 'name': name});
+      setState(() => _lastSaved = saved ?? 'Pictures/MyToonStudio/$name');
+      _toast('PNG saved: $_lastSaved');
     } catch (e) {
-      _toast('PNG save failed: $e');
+      _toast('PNG error: $e');
     }
   }
 
   Future<void> _exportMp4() async {
     if (_rendering) return;
+    final totalFrames = (_exportMinutes * 60 * _fps).clamp(30, 600);
     setState(() {
       _rendering = true;
       _playing = true;
@@ -271,22 +329,13 @@ class _StudioHomeState extends State<StudioHome> {
       if (b == null) return;
       final dir = await getTemporaryDirectory();
       final frames = <String>[];
-      for (int i = 0; i < 60; i++) {
-        setState(() {
-          _frame = (_frame + 1) % 300;
-          for (final a in _stage) {
-            if (a.pathMotion || a.carMode) {
-              a.posX += (a.flipLR ? -1.4 : 1.4) * a.speed;
-              if (a.posX > 110) a.posX = -110;
-              if (a.posX < -110) a.posX = 110;
-            }
-          }
-        });
+      for (int i = 0; i < totalFrames; i++) {
+        setState(() => _frame++);
         await WidgetsBinding.instance.endOfFrame;
-        final img = await b.toImage(pixelRatio: 1.5);
+        final img = await b.toImage(pixelRatio: 1.2);
         final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
         if (bytes != null) {
-          final f = File('${dir.path}/f_${i.toString().padLeft(3, '0')}.png');
+          final f = File('${dir.path}/f_${i.toString().padLeft(4, '0')}.png');
           await f.writeAsBytes(bytes.buffer.asUint8List());
           frames.add(f.path);
         }
@@ -298,32 +347,14 @@ class _StudioHomeState extends State<StudioHome> {
         'height': 720,
       });
       setState(() => _lastSaved = saved ?? 'Movies/MyToonStudio');
-      _toast('MP4 saved: $_lastSaved');
+      _toast('MP4 saved ($totalFrames frames): $_lastSaved');
     } catch (e) {
-      _toast('MP4 failed: $e');
+      _toast('MP4 error: $e');
     } finally {
       setState(() {
         _rendering = false;
         _playing = false;
       });
-    }
-  }
-
-  Future<void> _saveJson() async {
-    try {
-      final dir = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
-      final file = File('${dir.path}/toon_${DateTime.now().millisecondsSinceEpoch}.json');
-      await file.writeAsString(jsonEncode({
-        'fps': _fps,
-        'frame': _frame,
-        'bgImagePath': _bgImagePath,
-        'audioPath': _audioPath,
-        'actors': _stage.map((e) => e.toJson()).toList(),
-      }));
-      setState(() => _lastSaved = file.path);
-      _toast('JSON saved');
-    } catch (e) {
-      _toast('JSON failed: $e');
     }
   }
 
@@ -339,37 +370,57 @@ class _StudioHomeState extends State<StudioHome> {
   @override
   Widget build(BuildContext context) {
     final a = _actor;
-    final phase = _playing ? _frame * 0.18 * a.speed : 0.0;
-    final leg = math.sin(phase) * 0.45;
-    final arm = -math.sin(phase) * 0.35;
-    final bob = _playing ? math.sin(phase * 2).abs() * -7.0 : 0.0;
-    final blink = _playing && (_frame % 90 < 4);
-    final mouthOpen = _playing && a.lipSync && a.view != CharacterView.back && (_frame % 12 < 6);
+    final t = _playing ? _frame * 0.18 * a.speed : 0.0;
+    final talkOpen = _playing && (_frame % 10 < 5);
+    final blink = _playing && (_frame % 95 < 4);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('My Toon Studio'),
         actions: [
-          IconButton(onPressed: _pickBg, icon: const Icon(Icons.wallpaper)),
-          IconButton(onPressed: _snapshotToGallery, icon: const Icon(Icons.photo_library)),
-          IconButton(onPressed: _saveJson, icon: const Icon(Icons.save)),
+          IconButton(
+            icon: const Icon(Icons.wallpaper),
+            onPressed: () async {
+              final p = await _pickFile('image/*');
+              if (p != null) setState(() => _bgPath = p);
+            },
+          ),
+          IconButton(icon: const Icon(Icons.save), onPressed: _saveRigJson),
+          IconButton(icon: const Icon(Icons.photo_library), onPressed: _snapshotToGallery),
         ],
       ),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            child: Row(
+              children: [
+                Text('$_fps FPS | F:$_frame | Audio: $_audioName', style: const TextStyle(fontSize: 11)),
+                const Spacer(),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.person_add),
+                  onPressed: () => setState(() {
+                    _actors.add(StudioActor('a${_actors.length + 1}', 'Char ${_actors.length + 1}')..stageX = 60);
+                    _selected = _actors.length - 1;
+                  }),
+                ),
+              ],
+            ),
+          ),
           SizedBox(
-            height: 40,
+            height: 38,
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 8),
               children: [
-                for (final t in StudioTab.values)
+                for (final tab in StudioTab.values)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 3),
                     child: ChoiceChip(
-                      label: Text(t.name),
-                      selected: _tab == t,
-                      onSelected: (_) => setState(() => _tab = t),
+                      label: Text(tab.name),
+                      selected: _tab == tab,
+                      onSelected: (_) => setState(() => _tab = tab),
                     ),
                   ),
               ],
@@ -382,25 +433,16 @@ class _StudioHomeState extends State<StudioHome> {
               child: Container(
                 margin: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: _bgImagePath != null ? Colors.black : (a.chromaKey ? _bgs[1] : _bgs[_bgIndex]),
-                  image: _bgImagePath != null
-                      ? DecorationImage(image: FileImage(File(_bgImagePath!)), fit: BoxFit.cover)
+                  color: const Color(0xFF1E293B),
+                  image: _bgPath != null
+                      ? DecorationImage(image: FileImage(File(_bgPath!)), fit: BoxFit.cover)
                       : null,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.black26),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Stack(
+                  alignment: Alignment.center,
                   children: [
-                    Positioned(
-                      top: 6,
-                      left: 10,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        color: Colors.black45,
-                        child: Text('$_fps FPS | F:$_frame/300 | $_audioLabel', style: const TextStyle(color: Colors.white, fontSize: 11)),
-                      ),
-                    ),
-                    for (int i = 0; i < _stage.length; i++) _rigActor(_stage[i], i, leg, arm, bob, blink, mouthOpen),
+                    for (int i = 0; i < _actors.length; i++) _drawActor(_actors[i], i, t, blink, talkOpen),
                   ],
                 ),
               ),
@@ -410,7 +452,7 @@ class _StudioHomeState extends State<StudioHome> {
             flex: 4,
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: _panel(a),
+              child: _buildPanel(a),
             ),
           ),
           Padding(
@@ -420,7 +462,7 @@ class _StudioHomeState extends State<StudioHome> {
               child: FilledButton.icon(
                 onPressed: _rendering ? null : _togglePlay,
                 icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
-                label: Text(_rendering ? 'Rendering MP4...' : (_playing ? 'Pause' : 'Play ($_fps FPS)')),
+                label: Text(_rendering ? 'Rendering MP4...' : (_playing ? 'Pause' : 'Play Animation')),
               ),
             ),
           ),
@@ -429,281 +471,160 @@ class _StudioHomeState extends State<StudioHome> {
     );
   }
 
-  Widget _panel(StudioActor a) {
+  Widget _buildPanel(StudioActor a) {
+    final p = _partByKey(a, _selectedPartKey);
     switch (_tab) {
-      case StudioTab.parts:
-        return Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            _partChip('Head PNG', 'head', a.headPng != null),
-            _partChip('Body PNG', 'body', a.bodyPng != null),
-            _partChip('Mouth Closed', 'mouthClosed', a.mouthClosedPng != null),
-            _partChip('Mouth Open', 'mouthOpen', a.mouthOpenPng != null),
-            _partChip('Arm L', 'armL', a.armLeftPng != null),
-            _partChip('Arm R', 'armR', a.armRightPng != null),
-            _partChip('Leg L', 'legL', a.legLeftPng != null),
-            _partChip('Leg R', 'legR', a.legRightPng != null),
-            ActionChip(
-              label: const Text('Clear Parts'),
-              onPressed: () => setState(() {
-                a.headPng = a.bodyPng = a.mouthClosedPng = a.mouthOpenPng = null;
-                a.armLeftPng = a.armRightPng = a.legLeftPng = a.legRightPng = null;
-              }),
-            ),
-          ],
-        );
-      case StudioTab.characters:
-        return Column(
-          children: [
-            SegmentedButton<CharacterView>(
-              segments: const [
-                ButtonSegment(value: CharacterView.front, label: Text('Front')),
-                ButtonSegment(value: CharacterView.side, label: Text('Side')),
-                ButtonSegment(value: CharacterView.back, label: Text('Back')),
-              ],
-              selected: {a.view},
-              onSelectionChanged: (s) => setState(() => a.view = s.first),
-            ),
-            Wrap(
-              spacing: 6,
-              children: [
-                FilterChip(label: const Text('Lip-Sync'), selected: a.lipSync, onSelected: (v) => setState(() => a.lipSync = v)),
-                FilterChip(label: const Text('Car'), selected: a.carMode, onSelected: (v) => setState(() => a.carMode = v)),
-                FilterChip(label: const Text('Flip L/R'), selected: a.flipLR, onSelected: (v) => setState(() => a.flipLR = v)),
-                FilterChip(label: const Text('Path'), selected: a.pathMotion, onSelected: (v) => setState(() => a.pathMotion = v)),
-                FilterChip(label: const Text('Green BG'), selected: a.chromaKey, onSelected: (v) => setState(() => a.chromaKey = v)),
-              ],
-            ),
-          ],
-        );
-      case StudioTab.library:
-        return Wrap(
-          spacing: 6,
-          children: [
-            for (final item in _library)
-              ActionChip(
-                label: Text('+ ${item.name}'),
-                onPressed: () {
-                  if (_stage.length >= 5) return;
-                  setState(() {
-                    _stage.add(item.copy('a${DateTime.now().millisecondsSinceEpoch}'));
-                    _selected = _stage.length - 1;
-                  });
-                },
-              ),
-          ],
-        );
-      case StudioTab.scenes:
-        return Wrap(
-          spacing: 6,
-          children: [
-            ActionChip(label: const Text('BG PNG'), onPressed: _pickBg),
-            ActionChip(
-              label: const Text('Clear BG'),
-              onPressed: () => setState(() {
-                _bgImagePath = null;
-                _bgIndex = (_bgIndex + 1) % _bgs.length;
-              }),
-            ),
-          ],
-        );
-      case StudioTab.properties:
-        return Column(
-          children: [
-            _slider('Pos X', a.posX, -110, 110, (v) => a.posX = v),
-            _slider('Pos Y', a.posY, -80, 80, (v) => a.posY = v),
-            _slider('Scale X', a.scaleX, 0.4, 1.8, (v) => a.scaleX = v),
-            _slider('Scale Y', a.scaleY, 0.4, 1.8, (v) => a.scaleY = v),
-            _slider('Rotation', a.rotationDeg, -180, 180, (v) => a.rotationDeg = v),
-            _slider('Opacity', a.opacity, 0.1, 1, (v) => a.opacity = v),
-            _slider('Blur', a.blur, 0, 10, (v) => a.blur = v),
-            _slider('Speed', a.speed, 0.2, 3, (v) => a.speed = v),
-          ],
-        );
-      case StudioTab.audio:
+      case StudioTab.rigParts:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            FilledButton.icon(onPressed: _pickAudio, icon: const Icon(Icons.audiotrack), label: const Text('Pick MP3 / WAV')),
-            Text('Selected: $_audioLabel', style: const TextStyle(fontSize: 12)),
-            _slider('Volume', _volume, 0, 1, (v) async {
-              _volume = v;
-              try {
-                await _channel.invokeMethod('setVolume', {'volume': v});
-              } catch (_) {}
-            }),
-          ],
-        );
-      case StudioTab.timeline:
-        return Column(
-          children: [
-            _slider('Frame', _frame.toDouble(), 0, 300, (v) => _frame = v.round()),
             Wrap(
               spacing: 6,
+              runSpacing: 6,
               children: [
-                for (final f in [24, 30, 60])
-                  ChoiceChip(label: Text('$f FPS'), selected: _fps == f, onSelected: (_) => setState(() => _fps = f)),
+                for (final k in [
+                  'hairBack',
+                  'head',
+                  'hairFront',
+                  'beard',
+                  'eyes',
+                  'body',
+                  'armL',
+                  'armR',
+                  'legL',
+                  'legR',
+                  'propR',
+                  'propL',
+                  'propMouth',
+                ])
+                  ChoiceChip(
+                    label: Text(k),
+                    selected: _selectedPartKey == k,
+                    onSelected: (_) => setState(() => _selectedPartKey = k),
+                  ),
               ],
             ),
-          ],
-        );
-      case StudioTab.exportTab:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+            const SizedBox(height: 6),
             Wrap(
               spacing: 8,
               children: [
                 FilledButton.icon(
-                  onPressed: _rendering ? null : _exportMp4,
-                  icon: const Icon(Icons.movie_creation),
-                  label: Text(_rendering ? 'Rendering...' : 'Export MP4'),
+                  onPressed: () => _attachPartPng(_selectedPartKey),
+                  icon: const Icon(Icons.add_photo_alternate),
+                  label: Text('Attach $_selectedPartKey PNG'),
                 ),
-                OutlinedButton.icon(onPressed: _snapshotToGallery, icon: const Icon(Icons.photo_library), label: Text('PNG ($_shots)')),
-                OutlinedButton.icon(onPressed: _saveJson, icon: const Icon(Icons.save), label: const Text('JSON')),
+                Switch(
+                  value: p.visible,
+                  onChanged: (v) => setState(() => p.visible = v),
+                ),
+                OutlinedButton(onPressed: _saveRigJson, child: const Text('Save Rig')),
               ],
             ),
-            if (_lastSaved.isNotEmpty) Text('Saved: $_lastSaved', style: const TextStyle(fontSize: 11)),
+            _slider('Offset X', p.dx, -140, 140, (v) => p.dx = v),
+            _slider('Offset Y', p.dy, -140, 140, (v) => p.dy = v),
+            _slider('Part Scale', p.scale, 0.3, 2.5, (v) => p.scale = v),
           ],
         );
-    }
-  }
 
-  Widget _partChip(String label, String key, bool loaded) => ActionChip(
-        avatar: Icon(loaded ? Icons.check_circle : Icons.add_photo_alternate, size: 16),
-        label: Text(label),
-        onPressed: () => _setPart(key),
-      );
-
-  Widget _slider(String label, double val, double min, double max, void Function(double) cb) => Row(
-        children: [
-          SizedBox(width: 82, child: Text(label, style: const TextStyle(fontSize: 12))),
-          Expanded(child: Slider(value: val.clamp(min, max), min: min, max: max, onChanged: (v) => setState(() => cb(v)))),
-          SizedBox(width: 40, child: Text(val.toStringAsFixed(1), style: const TextStyle(fontSize: 11))),
-        ],
-      );
-    Widget _rigActor(StudioActor a, int i, double leg, double arm, double bob, bool blink, bool mouthOpen) {
-    final mouthPath = mouthOpen ? (a.mouthOpenPng ?? a.mouthClosedPng) : (a.mouthClosedPng ?? a.mouthOpenPng);
-    return Positioned(
-      left: 95 + a.posX,
-      top: 56 + a.posY,
-      child: GestureDetector(
-        onTap: () => setState(() => _selected = i),
-        onPanUpdate: (d) => setState(() {
-          _selected = i;
-          a.posX += d.delta.dx;
-          a.posY += d.delta.dy;
-        }),
-        child: Opacity(
-          opacity: a.opacity.clamp(0, 1),
-          child: ImageFiltered(
-            imageFilter: ui.ImageFilter.blur(sigmaX: a.blur, sigmaY: a.blur),
-            child: Transform.rotate(
-              angle: a.rotationDeg * math.pi / 180,
-              child: Transform.scale(
-                scaleX: a.flipLR ? -a.scaleX : a.scaleX,
-                scaleY: a.scaleY,
-                child: Container(
-                  decoration: BoxDecoration(
-                    border: i == _selected ? Border.all(color: Colors.amber, width: 1.5) : null,
+      case StudioTab.expressions:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final e in Emotion.values)
+                  ChoiceChip(
+                    label: Text(e.name),
+                    selected: a.emotion == e,
+                    onSelected: (_) => setState(() => a.emotion = e),
                   ),
-                  child: Transform.translate(
-                    offset: Offset(0, bob - (a.carMode ? 16 : 0)),
-                    child: SizedBox(
-                      width: 160,
-                      height: 225,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Positioned(
-                            bottom: 4,
-                            left: 44,
-                            child: Transform.rotate(
-                              angle: leg,
-                              alignment: Alignment.topCenter,
-                              child: _partView(a.legLeftPng, 28, 76, Colors.blueGrey.shade700, 'L-LEG'),
-                            ),
-                          ),
-                          Positioned(
-                            bottom: 4,
-                            right: 44,
-                            child: Transform.rotate(
-                              angle: -leg,
-                              alignment: Alignment.topCenter,
-                              child: _partView(a.legRightPng, 28, 76, Colors.blueGrey.shade900, 'R-LEG'),
-                            ),
-                          ),
-                          if (a.view != CharacterView.side) ...[
-                            Positioned(
-                              top: 86,
-                              left: 10,
-                              child: Transform.rotate(
-                                angle: -arm,
-                                alignment: Alignment.topCenter,
-                                child: _partView(a.armLeftPng, 26, 68, Colors.purple.shade700, 'L-ARM'),
-                              ),
-                            ),
-                            Positioned(
-                              top: 86,
-                              right: 10,
-                              child: Transform.rotate(
-                                angle: arm,
-                                alignment: Alignment.topCenter,
-                                child: _partView(a.armRightPng, 26, 68, Colors.purple.shade700, 'R-ARM'),
-                              ),
-                            ),
-                          ],
-                          Positioned(
-                            top: 76,
-                            child: _partView(a.bodyPng, a.view == CharacterView.side ? 56 : 84, 82, Colors.purple, 'BODY'),
-                          ),
-                          Positioned(
-                            top: 6,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                _partView(a.headPng, 72, 70, Colors.brown.shade400, 'HEAD'),
-                                if (mouthPath != null && a.view != CharacterView.back)
-                                  Positioned(
-                                    bottom: 8,
-                                    child: Image.file(File(mouthPath), width: 32, height: 18, fit: BoxFit.contain),
-                                  )
-                                else if (a.view != CharacterView.back) ...[
-                                  Positioned(top: 18, child: Text(blink ? '--' : 'o o', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold))),
-                                  Positioned(bottom: 10, child: Text(mouthOpen ? 'O' : '-', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold))),
-                                ],
-                              ],
-                            ),
-                          ),
-                          if (a.carMode) Positioned(bottom: -4, child: _partView(null, 190, 52, Colors.redAccent, 'CAR')),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
+            const SizedBox(height: 8),
+            const Text('8 Mouth PNGs', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+            Wrap(
+              spacing: 4,
+              children: [
+                for (int i = 0; i < 8; i++)
+                  ActionChip(
+                    label: Text('M${i + 1}${a.mouths[i].path != null ? "✓" : ""}'),
+                    onPressed: () => _attachPartPng('mouth_$i'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            const Text('8 Eyebrow PNGs', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+            Wrap(
+              spacing: 4,
+              children: [
+                for (int i = 0; i < 8; i++)
+                  ActionChip(
+                    label: Text('B${i + 1}${a.brows[i].path != null ? "✓" : ""}'),
+                    onPressed: () => _attachPartPng('brow_$i'),
+                  ),
+              ],
+            ),
+          ],
+        );
 
-  Widget _partView(String? path, double w, double h, Color fallback, String label) {
-    if (path != null) {
-      return Image.file(File(path), width: w, height: h, fit: BoxFit.contain);
-    }
-    return Container(
-      width: w,
-      height: h,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: fallback.withOpacity(0.85),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.black, width: 1.5),
-      ),
-      child: Text(label, style: const TextStyle(fontSize: 8, color: Colors.white, fontWeight: FontWeight.bold)),
-    );
-  }
-}
+      case StudioTab.actions:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SwitchListTile(
+              dense: true,
+              title: const Text('Animal / Bird Rig Mode'),
+              value: a.isAnimalOrBird,
+              onChanged: (v) => setState(() => a.isAnimalOrBird = v),
+            ),
+            SwitchListTile(
+              dense: true,
+              title: const Text('Flip Left / Right'),
+              value: a.flipLR,
+              onChanged: (v) => setState(() => a.flipLR = v),
+            ),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final act in ActionPreset.values)
+                  ChoiceChip(
+                    label: Text(act.name),
+                    selected: a.action == act,
+                    onSelected: (_) => setState(() => a.action = act),
+                  ),
+              ],
+            ),
+            _slider('Speed', a.speed, 0.2, 3.0, (v) => a.speed = v),
+          ],
+        );
+
+      case StudioTab.vehicles:
+        return Column(
+          children: [
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final vAct in [ActionPreset.oxCart, ActionPreset.cycle, ActionPreset.carDrive, ActionPreset.pushCart])
+                  ChoiceChip(
+                    label: Text(vAct.name),
+                    selected: a.action == vAct,
+                    onSelected: (_) => setState(() {
+                      a.action = vAct;
+                      a.propR.visible = true;
+                    }),
+                  ),
+              ],
+            ),
+            FilledButton.icon(
+              onPressed: () => _attachPartPng('propR'),
+              icon: const Icon(Icons.directions_car),
+              label: const Text('Attach Vehicle / Tool PNG (Right Hand)'),
+            ),
+            _slider('Stage X', a.stageX, -180, 180, (v) => a.stageX = v),
+            _slider('Stage Y', a.stageY, -140, 140, (v) => a.stageY = v),
+            _slider('Stage Scale', a.stageScale, 0.4, 2.0, (v) => a.stageScale = v),
+          ],
+        )
