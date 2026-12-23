@@ -80,7 +80,6 @@ class StudioActor {
   double rotationDeg = 0;
   double speed = 1;
 
-  // Core body + hair + beard
   final PartTransform hairBack = PartTransform(dy: -72, scale: 1.15);
   final PartTransform head = PartTransform(dy: -68);
   final PartTransform beard = PartTransform(dy: -44, visible: false);
@@ -92,12 +91,10 @@ class StudioActor {
   final PartTransform legL = PartTransform(dx: -24, dy: 82);
   final PartTransform legR = PartTransform(dx: 24, dy: 82);
 
-  // Separate props: Right hand, Left hand, Mouth (e.g. bird carrying letter/news)
   final PartTransform propR = PartTransform(dx: 12, dy: 42, visible: false);
   final PartTransform propL = PartTransform(dx: -12, dy: 42, visible: false);
   final PartTransform propMouth = PartTransform(dx: 42, dy: -50, visible: false);
 
-  // 8 Mouths & 8 Eyebrows
   final List<PartTransform> mouths = List.generate(8, (_) => PartTransform(dy: -50));
   final List<PartTransform> brows = List.generate(8, (_) => PartTransform(dy: -92));
 
@@ -169,7 +166,7 @@ class _StudioHomeState extends State<StudioHome> {
   String _selectedPartKey = 'head';
 
   String? _bgPath;
-  int _fps = 30;
+  final int _fps = 30;
   int _frame = 0;
   int _exportMinutes = 1;
   String? _audioPath;
@@ -513,10 +510,7 @@ class _StudioHomeState extends State<StudioHome> {
                   icon: const Icon(Icons.add_photo_alternate),
                   label: Text('Attach $_selectedPartKey PNG'),
                 ),
-                Switch(
-                  value: p.visible,
-                  onChanged: (v) => setState(() => p.visible = v),
-                ),
+                Switch(value: p.visible, onChanged: (v) => setState(() => p.visible = v)),
                 OutlinedButton(onPressed: _saveRigJson, child: const Text('Save Rig')),
               ],
             ),
@@ -525,7 +519,6 @@ class _StudioHomeState extends State<StudioHome> {
             _slider('Part Scale', p.scale, 0.3, 2.5, (v) => p.scale = v),
           ],
         );
-
       case StudioTab.expressions:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -568,7 +561,6 @@ class _StudioHomeState extends State<StudioHome> {
             ),
           ],
         );
-
       case StudioTab.actions:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -600,7 +592,6 @@ class _StudioHomeState extends State<StudioHome> {
             _slider('Speed', a.speed, 0.2, 3.0, (v) => a.speed = v),
           ],
         );
-
       case StudioTab.vehicles:
         return Column(
           children: [
@@ -627,4 +618,12 @@ class _StudioHomeState extends State<StudioHome> {
             _slider('Stage Y', a.stageY, -140, 140, (v) => a.stageY = v),
             _slider('Stage Scale', a.stageScale, 0.4, 2.0, (v) => a.stageScale = v),
           ],
-        )
+        );
+      case StudioTab.blurVfx:
+        return Column(
+          children: [
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                
