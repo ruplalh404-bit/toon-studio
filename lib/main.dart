@@ -98,8 +98,8 @@ class PartSlot {
 class StudioCharacter {
   final String id;
   String name;
-  String gender = 'Male'; // Male, Female, Animal, Bird
-  String viewMode = 'Front'; // Front, Side, Back
+  String gender = 'Male';
+  String viewMode = 'Front';
   bool flipLR = false;
   bool lipSync = true;
   bool pathLoop = true;
@@ -641,4 +641,485 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                 ])
                   ChoiceChip(
                     label: Text(k),
-                    selected: _selectedPartKey ==
+                    selected: _selectedPartKey == k,
+                    onSelected: (_) => setState(() => _selectedPartKey = k),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              children: [
+                FilledButton.icon(
+                  onPressed: () => _attachPart(_selectedPartKey),
+                  icon: const Icon(Icons.add_photo_alternate),
+                  label: Text('PNG: $_selectedPartKey'),
+                ),
+                FilterChip(
+                  label: const Text('Visible'),
+                  selected: slot.visible,
+                  onSelected: (v) => setState(() => slot.visible = v),
+                ),
+                ActionChip(label: const Text('Save Rig'), onPressed: _saveRigJson),
+              ],
+            ),
+            _slider('Part X', slot.dx, -160, 160, (v) => slot.dx = v),
+            _slider('Part Y', slot.dy, -160, 160, (v) => slot.dy = v),
+            _slider('Scale X', slot.scaleX, 0.25, 2.8, (v) => slot.scaleX = v),
+            _slider('Scale Y', slot.scaleY, 0.25, 2.8, (v) => slot.scaleY = v),
+            _slider('Blur', slot.blur, 0, 20, (v) => slot.blur = v),
+          ],
+        );
+
+      case StudioTab.characters:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final g in ['Male', 'Female', 'Animal', 'Bird'])
+                  ChoiceChip(
+                    label: Text(g),
+                    selected: c.gender == g,
+                    onSelected: (_) => setState(() {
+                      c.gender = g;
+                      if (g == 'Female') c.beard.visible = false;
+                    }),
+                  ),
+              ],
+            ),
+            SwitchListTile(
+              dense: true,
+              title: const Text('Beard (দাড়ি)'),
+              value: c.beard.visible,
+              onChanged: (v) => setState(() => c.beard.visible = v),
+            ),
+            SwitchListTile(
+              dense: true,
+              title: const Text('Lip-Sync'),
+              value: c.lipSync,
+              onChanged: (v) => setState(() => c.lipSync = v),
+            ),
+            SwitchListTile(
+              dense: true,
+              title: const Text('Flip L/R'),
+              value: c.flipLR,
+              onChanged: (v) => setState(() => c.flipLR = v),
+            ),
+            Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                for (final e in Emotion.values)
+                  ChoiceChip(
+                    label: Text(e.name),
+                    selected: c.emotion == e,
+                    onSelected: (_) => setState(() => c.emotion = e),
+                  ),
+              ],
+            ),
+            Wrap(
+              spacing: 4,
+              children: [
+                for (int i = 0; i < 8; i++)
+                  ActionChip(
+                    label: Text('M${i + 1}${c.mouths[i].path != null ? "✓" : ""}'),
+                    onPressed: () => _attachPart('mouth_$i'),
+                  ),
+              ],
+            ),
+            Wrap(
+              spacing: 4,
+              children: [
+                for (int i = 0; i < 8; i++)
+                  ActionChip(
+                    label: Text('B${i + 1}${c.brows[i].path != null ? "✓" : ""}'),
+                    onPressed: () => _attachPart('brow_$i'),
+                  ),
+              ],
+            ),
+          ],
+        );
+
+      case StudioTab.library:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                ActionChip(label: const Text('R-Prop (ছাতা/লাঠি)'), onPressed: () => _attachPart('propR')),
+                ActionChip(label: const Text('L-Prop'), onPressed: () => _attachPart('propL')),
+                ActionChip(label: const Text('Mouth Note/Bird'), onPressed: () => _attachPart('propMouth')),
+                ActionChip(label: const Text('Car/Bike/Cart'), onPressed: () => _attachPart('vehicle')),
+                FilterChip(
+                  label: const Text('Loop Walk'),
+                  selected: c.pathLoop,
+                  onSelected: (v) => setState(() => c.pathLoop = v),
+                ),
+              ],
+            ),
+            Wrap(
+              spacing: 5,
+              runSpacing: 4,
+              children: [
+                for (final act in ActionPreset.values)
+                  ChoiceChip(
+                    label: Text(act.name),
+                    selected: c.action == act,
+                    onSelected: (_) => setState(() {
+                      c.action = act;
+                      if (act == ActionPreset.carDrive ||
+                          act == ActionPreset.bikeRide ||
+                          act == ActionPreset.cycle ||
+                          act == ActionPreset.oxCart ||
+                          act == ActionPreset.pushCart) {
+                        c.vehicle.visible = true;
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ],
+        );
+
+      case StudioTab.scenes:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SwitchListTile(
+              dense: true,
+              title: const Text('Green BG (Chroma Key)'),
+              value: _scene.greenBg,
+              onChanged: (v) => setState(() => _scene.greenBg = v),
+            ),
+            FilledButton.icon(
+              onPressed: () async {
+                final p = await _pickFile('image/*');
+                if (p != null) setState(() => _scene.bgPath = p);
+              },
+              icon: const Icon(Icons.image),
+              label: const Text('Attach BG PNG'),
+            ),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (int i = 0; i < _scenes.length; i++)
+                  ChoiceChip(
+                    label: Text(_scenes[i].title),
+                    selected: _selectedScene == i,
+                    onSelected: (_) => setState(() => _selectedScene = i),
+                  ),
+                ActionChip(
+                  label: const Text('+ Scene'),
+                  onPressed: () => setState(() {
+                    _scenes.add(SceneItem('Scene ${_scenes.length + 1}'));
+                    _selectedScene = _scenes.length - 1;
+                  }),
+                ),
+              ],
+            ),
+          ],
+        );
+
+      case StudioTab.properties:
+        return Column(
+          children: [
+            _slider('Pos X', c.x, -180, 180, (v) => c.x = v),
+            _slider('Pos Y', c.y, -140, 140, (v) => c.y = v),
+            _slider('Scale X', c.scaleX, 0.3, 2.5, (v) => c.scaleX = v),
+            _slider('Scale Y', c.scaleY, 0.3, 2.5, (v) => c.scaleY = v),
+            _slider('Rotation', c.rotation, -180, 180, (v) => c.rotation = v),
+            _slider('Opacity', c.opacity, 0.1, 1.0, (v) => c.opacity = v),
+            _slider('Part Blur', slot.blur, 0, 20, (v) => slot.blur = v),
+            _slider('Speed', c.speed, 0.2, 3.0, (v) => c.speed = v),
+          ],
+        );
+
+      case StudioTab.audio:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FilledButton.icon(
+              onPressed: () async {
+                final path = await _pickFile('audio/*');
+                if (path != null) {
+                  setState(() {
+                    _audioPath = path;
+                    _audioName = path.split('/').last;
+                  });
+                }
+              },
+              icon: const Icon(Icons.audiotrack),
+              label: const Text('Pick Audio (MP3/WAV)'),
+            ),
+            _slider('Volume', _volume, 0, 1, (v) async {
+              _volume = v;
+              try {
+                await _channel.invokeMethod('setVolume', {'volume': v});
+              } catch (_) {}
+            }),
+          ],
+        );
+
+      case StudioTab.timeline:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Frame: $_frame / ${_exportMinutes * 60 * _fps}'),
+            _slider('Scrub Frame', _frame.toDouble(), 0, 1800, (v) => _frame = v.round()),
+          ],
+        );
+
+      case StudioTab.exportTab:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final m in [1, 5, 10, 20])
+                  ChoiceChip(
+                    label: Text('${m}m'),
+                    selected: _exportMinutes == m,
+                    onSelected: (_) => setState(() => _exportMinutes = m),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: _rendering ? null : _exportMp4,
+                  icon: const Icon(Icons.movie),
+                  label: Text(_rendering ? 'Exporting...' : 'MP4'),
+                ),
+                OutlinedButton.icon(onPressed: _snapshotPng, icon: const Icon(Icons.image), label: const Text('PNG')),
+                OutlinedButton.icon(onPressed: _saveRigJson, icon: const Icon(Icons.save), label: const Text('Save Rig')),
+                OutlinedButton.icon(onPressed: _loadRigJson, icon: const Icon(Icons.folder_open), label: const Text('Load Rig')),
+              ],
+            ),
+            if (_lastSaved.isNotEmpty) Text('Saved: $_lastSaved', style: const TextStyle(fontSize: 11)),
+          ],
+        );
+    }
+  }
+
+  Widget _slider(String label, double val, double min, double max, void Function(double) onSet) => Row(
+        children: [
+          SizedBox(width: 82, child: Text(label, style: const TextStyle(fontSize: 11))),
+          Expanded(
+            child: Slider(
+              value: val.clamp(min, max),
+              min: min,
+              max: max,
+              onChanged: (v) => setState(() => onSet(v)),
+            ),
+          ),
+          SizedBox(width: 38, child: Text(val.toStringAsFixed(1), style: const TextStyle(fontSize: 10))),
+        ],
+      );
+
+  Widget _drawChar(StudioCharacter c, int idx, double t, bool blink, bool talkOpen) {
+    double armL = math.sin(t) * 0.4;
+    double armR = -math.sin(t) * 0.4;
+    double legL = -math.sin(t) * 0.45;
+    double legR = math.sin(t) * 0.45;
+    double tilt = 0;
+    double bob = 0;
+
+    switch (c.action) {
+      case ActionPreset.walk:
+      case ActionPreset.animalWalk:
+      case ActionPreset.pushCart:
+        bob = -math.sin(t * 2).abs() * 8;
+        break;
+      case ActionPreset.run:
+        armL = math.sin(t * 1.6) * 0.95;
+        armR = -math.sin(t * 1.6) * 0.95;
+        legL = -math.sin(t * 1.6) * 0.95;
+        legR = math.sin(t * 1.6) * 0.95;
+        tilt = 0.14;
+        bob = -math.sin(t * 3.2).abs() * 14;
+        break;
+      case ActionPreset.sit:
+        legL = -1.2;
+        legR = -1.2;
+        bob = 28;
+        break;
+      case ActionPreset.sleep:
+        tilt = -1.45;
+        bob = 55;
+        break;
+      case ActionPreset.eat:
+      case ActionPreset.drinkTea:
+      case ActionPreset.phoneCall:
+        armR = -1.35 + math.sin(t * 2) * 0.12;
+        break;
+      case ActionPreset.digHoe:
+      case ActionPreset.cutGrass:
+        armL = -0.9 + math.sin(t * 2) * 0.65;
+        armR = -0.9 + math.sin(t * 2) * 0.65;
+        tilt = 0.35;
+        break;
+      case ActionPreset.drawWell:
+        armL = -1.1 + math.sin(t) * 0.7;
+        armR = -1.1 + math.sin(t) * 0.7;
+        break;
+      case ActionPreset.carryBasket:
+        armL = -1.5;
+        armR = -1.5;
+        bob = -math.sin(t * 2).abs() * 5;
+        break;
+      case ActionPreset.birdFlap:
+        armL = math.sin(t * 3.5) * 1.25;
+        armR = -math.sin(t * 3.5) * 1.25;
+        bob = -math.sin(t * 3.5) * 18;
+        break;
+      case ActionPreset.cycle:
+      case ActionPreset.bikeRide:
+      case ActionPreset.carDrive:
+      case ActionPreset.oxCart:
+        legL = math.sin(t * 2) * 0.5;
+        legR = -math.sin(t * 2) * 0.5;
+        break;
+      case ActionPreset.stand:
+      case ActionPreset.idle:
+        bob = math.sin(t * 0.7) * 2;
+        break;
+    }
+
+    final mouth = c.activeMouth(talkOpen);
+    final brow = c.activeBrow();
+    final isBirdOrAnimal = c.gender == 'Bird' || c.gender == 'Animal';
+
+    return Opacity(
+      opacity: c.opacity.clamp(0.05, 1.0),
+      child: Transform.translate(
+        offset: Offset(c.x, c.y + bob),
+        child: GestureDetector(
+          onTap: () => setState(() => _selectedChar = idx),
+          onPanUpdate: (d) => setState(() {
+            _selectedChar = idx;
+            c.x += d.delta.dx;
+            c.y += d.delta.dy;
+          }),
+          child: Transform.rotate(
+            angle: c.rotation * math.pi / 180 + tilt,
+            child: Transform.scale(
+              scaleX: (c.flipLR ? -1 : 1) * c.scaleX,
+              scaleY: c.scaleY,
+              child: SizedBox(
+                width: 250,
+                height: 270,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    _slotLayer(c.hairBack, 110, 114, Colors.brown.shade900, 'HAIR-B', 0),
+                    _slotLayer(c.legL, 34, 86, Colors.blueGrey, 'L-LEG', legL),
+                    _slotLayer(c.legR, 34, 86, Colors.blueGrey.shade700, 'R-LEG', legR),
+                    Transform.translate(
+                      offset: Offset(c.armL.dx, c.armL.dy),
+                      child: Transform.rotate(
+                        angle: armL,
+                        alignment: Alignment.topCenter,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            _slotLayer(
+                              PartSlot(path: c.armL.path, blur: c.armL.blur, visible: c.armL.visible),
+                              32,
+                              76,
+                              Colors.indigo,
+                              isBirdOrAnimal ? 'WING-L' : 'L-ARM',
+                              0,
+                            ),
+                            if (c.propL.visible) _slotLayer(c.propL, 92, 92, Colors.orange, 'L-PROP', 0),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Transform.translate(
+                      offset: Offset(c.armR.dx, c.armR.dy),
+                      child: Transform.rotate(
+                        angle: armR,
+                        alignment: Alignment.topCenter,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            _slotLayer(
+                              PartSlot(path: c.armR.path, blur: c.armR.blur, visible: c.armR.visible),
+                              32,
+                              76,
+                              Colors.indigo.shade700,
+                              isBirdOrAnimal ? 'WING-R' : 'R-ARM',
+                              0,
+                            ),
+                            if (c.propR.visible) _slotLayer(c.propR, 96, 96, Colors.amber, 'UMBRELLA/STICK', 0),
+                          ],
+                        ),
+                      ),
+                    ),
+                    _slotLayer(c.body, 96, 92, Colors.deepPurple, 'BODY', 0),
+                    _slotLayer(c.head, 84, 78, Colors.amber.shade300, 'HEAD', 0),
+                    if (c.gender != 'Female') _slotLayer(c.beard, 66, 46, Colors.brown.shade800, 'BEARD', 0),
+                    if (c.eyes.path != null)
+                      _slotLayer(c.eyes, 56, 20, Colors.transparent, '', 0)
+                    else
+                      Transform.translate(
+                        offset: Offset(c.eyes.dx, c.eyes.dy),
+                        child: Text(blink ? '--' : 'o  o', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      ),
+                    if (brow.path != null) _slotLayer(brow, 62, 18, Colors.transparent, '', 0),
+                    if (mouth.path != null) _slotLayer(mouth, 42, 22, Colors.transparent, '', 0),
+                    _slotLayer(c.hairFront, 96, 62, Colors.brown.shade700, 'HAIR-F', 0),
+                    if (c.propMouth.visible) _slotLayer(c.propMouth, 68, 38, Colors.white, 'NEWS/MSG', 0),
+                    if (c.vehicle.visible) _slotLayer(c.vehicle, 180, 96, Colors.teal, 'CAR/BIKE/CART', 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _slotLayer(PartSlot s, double w, double h, Color fallback, String label, double angle) {
+    if (!s.visible) return const SizedBox.shrink();
+    Widget child = s.path != null
+        ? Image.file(
+            File(s.path!),
+            width: w * s.scaleX,
+            height: h * s.scaleY,
+            fit: BoxFit.contain,
+          )
+        : (label.isEmpty
+            ? const SizedBox.shrink()
+            : Container(
+                width: w * s.scaleX,
+                height: h * s.scaleY,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: fallback.withOpacity(0.85),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.black, width: 1.5),
+                ),
+                child: Text(label, style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.white)),
+              ));
+
+    if (s.blur > 0) {
+      child = ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: s.blur, sigmaY: s.blur), child: child);
+    }
+    return Opacity(
+      opacity: s.opacity.clamp(0.05, 1.0),
+      child: Transform.translate(
+        offset: Offset(s.dx, s.dy),
+        child: Transform.rotate(angle: angle + s.rotation, alignment: Alignment.topCenter, child: child),
+      ),
+    );
+  }
+}
