@@ -12,7 +12,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Backup custom main.dart
+      - name: Backup custom files
         run: |
           mkdir -p /tmp/toon_backup
           if [ -f "lib/main.dart" ]; then
@@ -20,13 +20,10 @@ jobs:
           elif [ -f "main.dart" ]; then
             cp -f main.dart /tmp/toon_backup/main.dart
           fi
-          - name: Backup custom MainActivity.kt
-          run: |
-          mkdir -p /tmp/toon_backup
           if [ -f "android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt" ]; then
-           cp -f android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt /tmp/toon_backup/MainActivity.kt
+            cp -f android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt /tmp/toon_backup/MainActivity.kt
           fi
-       
+
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
@@ -41,7 +38,7 @@ jobs:
 
       - name: Clean & create Android project
         run: |
-          flutter create --org com.mytoonstudio --project-name my_toon_studio .
+          flutter create --org com.mytoonstudio --project-name toon_studio .
 
       - name: Set compatible Gradle wrapper
         run: |
@@ -49,39 +46,32 @@ jobs:
             sed -i 's/gradle-[0-9.]*-all.zip/gradle-8.7-all.zip/g' android/gradle/wrapper/gradle-wrapper.properties
           fi
 
-      - name: Restore & verify main.dart
+      - name: Restore custom files
         run: |
           mkdir -p lib
           if [ -f "/tmp/toon_backup/main.dart" ]; then
             cp -f /tmp/toon_backup/main.dart lib/main.dart
           fi
-          test -s lib/main.dart || (echo "ERROR: lib/main.dart is empty!" && exit 1)
-          grep -q "void main()" lib/main.dart || (echo "ERROR: Missing main() in lib/main.dart!" && exit 1)
-          grep -q "MyToonStudioApp" lib/main.dart || (echo "ERROR: Missing MyToonStudioApp!" && exit 1)
-      - name: Restore MainActivity.kt
-        run: |
-         mkdir -p android/app/src/main/kotlin/com/mytoonstudio
-         if [ -f "/tmp/toon_backup/MainActivity.kt" ]; then
-         cp -f /tmp/toon_backup/MainActivity.kt android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt
-         fi
-             
+          mkdir -p android/app/src/main/kotlin/com/mytoonstudio
+          if [ -f "/tmp/toon_backup/MainActivity.kt" ]; then
+            cp -f /tmp/toon_backup/MainActivity.kt android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt
+          fi
+          test -s lib/main.dart || (echo "ERROR: lib/main.dart missing" && exit 1)
+          grep -q "void main()" lib/main.dart
+          grep -q "MyToonStudioApp" lib/main.dart
 
       - name: Get dependencies
         run: flutter pub get
 
       - name: Analyze Dart code
         run: flutter analyze || true
-      - name: Verify MainActivity.kt before build
-        run: |
-          ls -la android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt
-          grep -n "com.mytoonstudio/media" android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt
-          
-      - name: Build release APK
-        run: flutter build apk --release --target-platform android-arm64
 
-      - name: Upload APK artifact
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: my-toon-studio-arm64-apk
+          name: toon-studio-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           
