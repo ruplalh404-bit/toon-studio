@@ -250,7 +250,8 @@ jobs:
             }
           }
           EOF
-           sed -i 's/COLOR_FormatSurface/0x7F000789/g' android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt
+           sed -i -E 's/(MediaCodecInfo\.)?COLOR_FormatSurface/0x7F000789/g' android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt
+          
 
       - name: Get dependencies
         run: flutter pub get
