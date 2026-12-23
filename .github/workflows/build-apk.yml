@@ -266,10 +266,6 @@ jobs:
               }
           }
           EOF
-            - name: Use repo main.dart
-        run: |
-          mkdir -p lib
-          ls -la lib/main.dart
           
           
       - name: Get dependencies
