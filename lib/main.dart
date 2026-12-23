@@ -241,21 +241,34 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       final idx = int.tryParse(key.split('_').last) ?? 0;
       return c.brows[idx.clamp(0, 7)];
     }
-    return switch (key) {
-      'hairBack' => c.hairBack,
-      'hairFront' => c.hairFront,
-      'beard' => c.beard,
-      'eyes' => c.eyes,
-      'body' => c.body,
-      'armL' => c.armL,
-      'armR' => c.armR,
-      'legL' => c.legL,
-      'legR' => c.legR,
-      'propR' => c.propR,
-      'propL' => c.propL,
-      'propMouth' => c.propMouth,
-      _ => c.head,
-    };
+    switch (key) {
+      case 'hairBack':
+        return c.hairBack;
+      case 'hairFront':
+        return c.hairFront;
+      case 'beard':
+        return c.beard;
+      case 'eyes':
+        return c.eyes;
+      case 'body':
+        return c.body;
+      case 'armL':
+        return c.armL;
+      case 'armR':
+        return c.armR;
+      case 'legL':
+        return c.legL;
+      case 'legR':
+        return c.legR;
+      case 'propR':
+        return c.propR;
+      case 'propL':
+        return c.propL;
+      case 'propMouth':
+        return c.propMouth;
+      default:
+        return c.head;
+    }
   }
 
   Future<void> _attachPart(String key) async {
@@ -304,14 +317,28 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       setState(() {
         _frame++;
         for (final c in _chars) {
-          final step = switch (c.action) {
-            ActionPreset.run => 2.7,
-            ActionPreset.walk || ActionPreset.pushCart || ActionPreset.animalWalk => 1.35,
-            ActionPreset.cycle => 2.2,
-            ActionPreset.carDrive => 3.5,
-            ActionPreset.oxCart => 1.1,
-            _ => 0.0,
-          };
+          double step = 0;
+          switch (c.action) {
+            case ActionPreset.run:
+              step = 2.7;
+              break;
+            case ActionPreset.walk:
+            case ActionPreset.pushCart:
+            case ActionPreset.animalWalk:
+              step = 1.35;
+              break;
+            case ActionPreset.cycle:
+              step = 2.2;
+              break;
+            case ActionPreset.carDrive:
+              step = 3.5;
+              break;
+            case ActionPreset.oxCart:
+              step = 1.1;
+              break;
+            default:
+              step = 0;
+          }
           if (step > 0 && c.pathLoop) {
             c.x += (c.flipLR ? -step : step) * c.speed;
             if (c.x > 165) c.x = -165;
@@ -631,17 +658,4 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                 FilledButton.icon(
                   onPressed: () => setState(() {
                     _chars.add(StudioCharacter('c${_chars.length + 1}', 'Hero ${_chars.length + 1}')..x = 60);
-                    _selectedChar = _chars.length - 1;
-                  }),
-                  icon: const Icon(Icons.person_add),
-                  label: const Text('+ Hero'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => _attachPart('propR'),
-                  icon: const Icon(Icons.directions_car),
-                  label: const Text('+ Car / Prop'),
-                ),
-                FilterChip(
-                  label: const Text('Loop Walk'),
-                  selected: c.pathLoop,
-                  onSel
+                    _selectedChar = _chars.l
