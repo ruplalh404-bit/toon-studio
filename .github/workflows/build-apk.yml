@@ -266,12 +266,11 @@ jobs:
               }
           }
           EOF
-      - name: Use repo main.dart
+            - name: Use repo main.dart
         run: |
           mkdir -p lib
-          if [ -f "$GITHUB_WORKSPACE/lib/main.dart" ]; then
-            cp -f "$GITHUB_WORKSPACE/lib/main.dart" lib/main.dart
-          fi
+          ls -la lib/main.dart
+          
           
       - name: Get dependencies
         run: flutter pub get
