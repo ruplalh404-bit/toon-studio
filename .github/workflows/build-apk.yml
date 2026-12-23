@@ -266,7 +266,13 @@ jobs:
               }
           }
           EOF
-
+      - name: Use repo main.dart
+        run: |
+          mkdir -p lib
+          if [ -f "$GITHUB_WORKSPACE/lib/main.dart" ]; then
+            cp -f "$GITHUB_WORKSPACE/lib/main.dart" lib/main.dart
+          fi
+          
       - name: Get dependencies
         run: flutter pub get
 
@@ -278,4 +284,6 @@ jobs:
         with:
           name: my-toon-studio-arm64-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          
+      
           
