@@ -66,7 +66,11 @@ jobs:
 
       - name: Analyze Dart code
         run: flutter analyze || true
-
+      - name: Verify MainActivity.kt before build
+        run: |
+          ls -la android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt
+          grep -n "com.mytoonstudio/media" android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt
+          
       - name: Build release APK
         run: flutter build apk --release --target-platform android-arm64
 
