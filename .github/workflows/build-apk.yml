@@ -2,63 +2,75 @@ name: Build APK Simple
 
 on:
   push:
-    branches: [ main ]
+    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
 
       - name: Backup custom files
         run: |
+          rm -rf /tmp/toon_backup
           mkdir -p /tmp/toon_backup
-          if [ -f "lib/main.dart" ]; then
-            cp -f lib/main.dart /tmp/toon_backup/main.dart
-          elif [ -f "main.dart" ]; then
-            cp -f main.dart /tmp/toon_backup/main.dart
+          if [ -f android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt ]; then
+            cp android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt /tmp/toon_backup/MainActivity.kt
           fi
-          if [ -f "android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt" ]; then
-            cp -f android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt /tmp/toon_backup/MainActivity.kt
+          if [ -f android/app/src/main/AndroidManifest.xml ]; then
+            cp android/app/src/main/AndroidManifest.xml /tmp/toon_backup/AndroidManifest.xml
           fi
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          distribution: temurin
+          java-version: "17"
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.5'
-          channel: 'stable'
+          flutter-version: "3.24.5"
+          channel: stable
+          cache: true
 
       - name: Clean & create Android project
         run: |
-          flutter create --org com.mytoonstudio --project-name toon_studio .
+          flutter create --platforms=android --org com.mytoonstudio --project-name toon_studio .
 
       - name: Set compatible Gradle wrapper
         run: |
-          if [ -f "android/gradle/wrapper/gradle-wrapper.properties" ]; then
+          if [ -f android/gradle/wrapper/gradle-wrapper.properties ]; then
             sed -i 's/gradle-[0-9.]*-all.zip/gradle-8.7-all.zip/g' android/gradle/wrapper/gradle-wrapper.properties
           fi
 
       - name: Restore custom files
         run: |
-          mkdir -p lib
-          if [ -f "/tmp/toon_backup/main.dart" ]; then
-            cp -f /tmp/toon_backup/main.dart lib/main.dart
+          TARGET_DIR="android/app/src/main/kotlin/com/mytoonstudio"
+          mkdir -p "$TARGET_DIR"
+
+          if [ -f /tmp/toon_backup/MainActivity.kt ]; then
+            cp -f /tmp/toon_backup/MainActivity.kt "$TARGET_DIR/MainActivity.kt"
           fi
-          mkdir -p android/app/src/main/kotlin/com/mytoonstudio
-          if [ -f "/tmp/toon_backup/MainActivity.kt" ]; then
-            cp -f /tmp/toon_backup/MainActivity.kt android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt
+
+          # Repo-তে থাকা MainActivity.kt দিয়ে নিশ্চিতভাবে ওভাররাইট
+          if [ -f android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt ]; then
+            echo "Using repo MainActivity.kt"
           fi
-          test -s lib/main.dart || (echo "ERROR: lib/main.dart missing" && exit 1)
-          grep -q "void main()" lib/main.dart
-          grep -q "MyToonStudioApp" lib/main.dart
+
+          if [ -f /tmp/toon_backup/AndroidManifest.xml ]; then
+            cp -f /tmp/toon_backup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          fi
+
+          # পুরনো ভুল প্যাকেজের MainActivity থাকলে সরিয়ে দিন (যদি থাকে)
+          find android/app/src/main/kotlin -name "MainActivity.kt" ! -path "$TARGET_DIR/MainActivity.kt" -delete || true
+
+          echo "=== Verify MainActivity.kt ==="
+          ls -la "$TARGET_DIR/MainActivity.kt"
+          grep -n "com.mytoonstudio/media" "$TARGET_DIR/MainActivity.kt"
 
       - name: Get dependencies
         run: flutter pub get
