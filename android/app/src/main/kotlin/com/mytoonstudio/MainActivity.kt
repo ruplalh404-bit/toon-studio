@@ -10,6 +10,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -28,6 +29,7 @@ class MainActivity : FlutterActivity() {
 
     private var pendingResult: MethodChannel.Result? = null
     private var pendingKind: String = "image"
+    private var mediaPlayer: MediaPlayer? = null
 
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -40,11 +42,10 @@ class MainActivity : FlutterActivity() {
                             result.error("BUSY", "Picker already open", null)
                             return@setMethodCallHandler
                         }
-
-                        val kindOrMime = call.argument<String>("mime")
+                        val kindOrMime = (call.argument<String>("mime")
                             ?: call.argument<String>("kind")
                             ?: call.argument<String>("type")
-                            ?: "image/*"
+                            ?: "image/*")
 
                         pendingKind = if (kindOrMime.contains("audio", ignoreCase = true)) {
                             "audio"
@@ -58,8 +59,59 @@ class MainActivity : FlutterActivity() {
                             type = if (pendingKind == "audio") "audio/*" else "image/*"
                             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
                         }
+                        try {
+                            startActivityForResult(intent, reqPickFile)
+                        } catch (e: Exception) {
+                            pendingResult = null
+                            result.error("PICK_ERROR", e.message, null)
+                        }
+                    }
 
-                        startActivityForResult(intent, reqPickFile)
+                    "playAudio" -> {
+                        val path = call.argument<String>("path")
+                        val volume = (call.argument<Double>("volume") ?: 1.0).toFloat().coerceIn(0f, 1f)
+                        if (path.isNullOrBlank()) {
+                            result.error("ARG_ERROR", "Missing audio path", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            releasePlayer()
+                            mediaPlayer = MediaPlayer().apply {
+                                setDataSource(path)
+                                setVolume(volume, volume)
+                                prepare()
+                                start()
+                            }
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("AUDIO_ERROR", e.message, null)
+                        }
+                    }
+
+                    "pauseAudio" -> {
+                        try {
+                            if (mediaPlayer?.isPlaying == true) {
+                                mediaPlayer?.pause()
+                            }
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("AUDIO_ERROR", e.message, null)
+                        }
+                    }
+
+                    "setVolume" -> {
+                        val volume = (call.argument<Double>("volume") ?: 1.0).toFloat().coerceIn(0f, 1f)
+                        try {
+                            mediaPlayer?.setVolume(volume, volume)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("AUDIO_ERROR", e.message, null)
+                        }
+                    }
+
+                    "releaseAudio" -> {
+                        releasePlayer()
+                        result.success(true)
                     }
 
                     "savePngToGallery" -> {
@@ -72,9 +124,7 @@ class MainActivity : FlutterActivity() {
                             if (!filePath.isNullOrBlank()) {
                                 val file = File(filePath)
                                 if (file.exists()) file.readBytes() else null
-                            } else {
-                                null
-                            }
+                            } else null
                         }
 
                         if (bytes == null || bytes.isEmpty()) {
@@ -141,6 +191,23 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    private fun releasePlayer() {
+        try {
+            mediaPlayer?.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            mediaPlayer?.release()
+        } catch (_: Exception) {
+        }
+        mediaPlayer = null
+    }
+
+    override fun onDestroy() {
+        releasePlayer()
+        super.onDestroy()
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
 
@@ -149,8 +216,10 @@ class MainActivity : FlutterActivity() {
             val kind = pendingKind
             pendingResult = null
 
+            if (res == null) return
+
             if (resultCode != Activity.RESULT_OK || data?.data == null) {
-                res?.success(null)
+                res.success(null)
                 return
             }
 
@@ -169,11 +238,10 @@ class MainActivity : FlutterActivity() {
                     } catch (_: Exception) {
                     }
                 }
-
                 val copied = copyUriToCache(uri, kind)
-                res?.success(mapOf("path" to copied.absolutePath))
+                res.success(mapOf("path" to copied.absolutePath))
             } catch (e: Exception) {
-                res?.error("COPY_ERROR", e.message, null)
+                res.error("COPY_ERROR", e.message, null)
             }
         }
     }
@@ -236,10 +304,12 @@ class MainActivity : FlutterActivity() {
 
             return uri.toString()
         } else {
-            val dir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                "MyToonStudio"
-            ).apply { mkdirs() }
+            val baseDir = if (mimeType.startsWith("video/")) {
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
+            } else {
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+            }
+            val dir = File(baseDir, "MyToonStudio").apply { mkdirs() }
             val outFile = File(dir, fileName)
             FileOutputStream(outFile).use { it.write(bytes) }
             return outFile.absolutePath
