@@ -23,8 +23,8 @@ import java.io.FileOutputStream
 import java.nio.ByteBuffer
 
 class MainActivity : FlutterActivity() {
-    private val CHANNEL = "com.mytoonstudio/media"
-    private val REQ_PICK_FILE = 9001
+    private val channelName = "com.mytoonstudio/media"
+    private val reqPickFile = 9001
 
     private var pendingResult: MethodChannel.Result? = null
     private var pendingKind: String = "image"
@@ -32,118 +32,119 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "pickFile" -> {
-                    if (pendingResult != null) {
-                        result.error("BUSY", "Picker already open", null)
-                        return@setMethodCallHandler
-                    }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "pickFile" -> {
+                        if (pendingResult != null) {
+                            result.error("BUSY", "Picker already open", null)
+                            return@setMethodCallHandler
+                        }
 
-                    val kindOrMime = call.argument<String>("mime")
-                        ?: call.argument<String>("kind")
-                        ?: call.argument<String>("type")
-                        ?: "image/*"
+                        val kindOrMime = call.argument<String>("mime")
+                            ?: call.argument<String>("kind")
+                            ?: call.argument<String>("type")
+                            ?: "image/*"
 
-                    pendingKind = if (kindOrMime.contains("audio", ignoreCase = true)) {
-                        "audio"
-                    } else {
-                        "image"
-                    }
-                    pendingResult = result
-
-                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = if (pendingKind == "audio") "audio/*" else "image/*"
-                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
-                    }
-
-                    startActivityForResult(intent, REQ_PICK_FILE)
-                }
-
-                "savePngToGallery" -> {
-                    val name = call.argument<String>("name")
-                        ?: "toon_${System.currentTimeMillis()}.png"
-                    val fileName = if (name.endsWith(".png", ignoreCase = true)) name else "$name.png"
-
-                    val bytes: ByteArray? = call.argument<ByteArray>("bytes") ?: run {
-                        val filePath = call.argument<String>("path")
-                        if (!filePath.isNullOrBlank()) {
-                            val f = File(filePath)
-                            if (f.exists()) f.readBytes() else null
+                        pendingKind = if (kindOrMime.contains("audio", ignoreCase = true)) {
+                            "audio"
                         } else {
-                            null
+                            "image"
                         }
+                        pendingResult = result
+
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = if (pendingKind == "audio") "audio/*" else "image/*"
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+                        }
+
+                        startActivityForResult(intent, reqPickFile)
                     }
 
-                    if (bytes == null || bytes.isEmpty()) {
-                        result.error("ARG_ERROR", "Missing PNG bytes or path", null)
-                        return@setMethodCallHandler
-                    }
+                    "savePngToGallery" -> {
+                        val name = call.argument<String>("name")
+                            ?: "toon_${System.currentTimeMillis()}.png"
+                        val fileName = if (name.endsWith(".png", ignoreCase = true)) name else "$name.png"
 
-                    try {
-                        val savedPath = saveBytesToGallery(
-                            bytes = bytes,
-                            fileName = fileName,
-                            mimeType = "image/png",
-                            relativeDir = Environment.DIRECTORY_PICTURES + "/MyToonStudio"
-                        )
-                        result.success(savedPath)
-                    } catch (e: Exception) {
-                        result.error("SAVE_PNG_ERROR", e.message, null)
-                    }
-                }
-
-                "exportMp4" -> {
-                    val rawFrames = call.argument<List<*>>("frames")
-                    val width = call.argument<Int>("width") ?: 1280
-                    val height = call.argument<Int>("height") ?: 720
-                    val fps = (call.argument<Int>("fps") ?: 24).coerceIn(1, 60)
-
-                    val frames: List<ByteArray> = rawFrames?.mapNotNull { item ->
-                        when (item) {
-                            is ByteArray -> item
-                            is String -> {
-                                val f = File(item)
-                                if (f.exists()) f.readBytes() else null
+                        val bytes: ByteArray? = call.argument<ByteArray>("bytes") ?: run {
+                            val filePath = call.argument<String>("path")
+                            if (!filePath.isNullOrBlank()) {
+                                val file = File(filePath)
+                                if (file.exists()) file.readBytes() else null
+                            } else {
+                                null
                             }
-                            else -> null
                         }
-                    } ?: emptyList()
 
-                    if (frames.isEmpty()) {
-                        result.error("ARG_ERROR", "No frames provided", null)
-                        return@setMethodCallHandler
-                    }
+                        if (bytes == null || bytes.isEmpty()) {
+                            result.error("ARG_ERROR", "Missing PNG bytes or path", null)
+                            return@setMethodCallHandler
+                        }
 
-                    Thread {
                         try {
-                            val outPath = encodeFramesToMp4(
-                                frames = frames,
-                                width = width,
-                                height = height,
-                                fps = fps
+                            val savedPath = saveBytesToGallery(
+                                bytes = bytes,
+                                fileName = fileName,
+                                mimeType = "image/png",
+                                relativeDir = Environment.DIRECTORY_PICTURES + "/MyToonStudio"
                             )
-                            runOnUiThread {
-                                result.success(outPath)
-                            }
+                            result.success(savedPath)
                         } catch (e: Exception) {
-                            runOnUiThread {
-                                result.error("EXPORT_MP4_ERROR", e.message, null)
-                            }
+                            result.error("SAVE_PNG_ERROR", e.message, null)
                         }
-                    }.start()
-                }
+                    }
 
-                else -> result.notImplemented()
+                    "exportMp4" -> {
+                        val rawFrames = call.argument<List<*>>("frames")
+                        val width = call.argument<Int>("width") ?: 1280
+                        val height = call.argument<Int>("height") ?: 720
+                        val fps = (call.argument<Int>("fps") ?: 24).coerceIn(1, 60)
+
+                        val frames: List<ByteArray> = rawFrames?.mapNotNull { item ->
+                            when (item) {
+                                is ByteArray -> item
+                                is String -> {
+                                    val file = File(item)
+                                    if (file.exists()) file.readBytes() else null
+                                }
+                                else -> null
+                            }
+                        } ?: emptyList()
+
+                        if (frames.isEmpty()) {
+                            result.error("ARG_ERROR", "No frames provided", null)
+                            return@setMethodCallHandler
+                        }
+
+                        Thread {
+                            try {
+                                val outPath = encodeFramesToMp4(
+                                    frames = frames,
+                                    width = width,
+                                    height = height,
+                                    fps = fps
+                                )
+                                runOnUiThread {
+                                    result.success(outPath)
+                                }
+                            } catch (e: Exception) {
+                                runOnUiThread {
+                                    result.error("EXPORT_MP4_ERROR", e.message, null)
+                                }
+                            }
+                        }.start()
+                    }
+
+                    else -> result.notImplemented()
+                }
             }
-        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
 
-        if (requestCode == REQ_PICK_FILE) {
+        if (requestCode == reqPickFile) {
             val res = pendingResult
             val kind = pendingKind
             pendingResult = null
@@ -155,10 +156,16 @@ class MainActivity : FlutterActivity() {
 
             val uri: Uri = data.data!!
             try {
-                val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                val flags = data.flags and (
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
                 if (flags != 0) {
                     try {
-                        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
                     } catch (_: Exception) {
                     }
                 }
@@ -229,8 +236,10 @@ class MainActivity : FlutterActivity() {
 
             return uri.toString()
         } else {
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "MyToonStudio")
-                .apply { mkdirs() }
+            val dir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                "MyToonStudio"
+            ).apply { mkdirs() }
             val outFile = File(dir, fileName)
             FileOutputStream(outFile).use { it.write(bytes) }
             return outFile.absolutePath
@@ -247,8 +256,15 @@ class MainActivity : FlutterActivity() {
         val safeHeight = if (height % 2 == 0) height else height - 1
         val outFile = File(cacheDir, "toon_export_${System.currentTimeMillis()}.mp4")
 
-        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, safeWidth, safeHeight).apply {
-            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+        val format = MediaFormat.createVideoFormat(
+            MediaFormat.MIMETYPE_VIDEO_AVC,
+            safeWidth,
+            safeHeight
+        ).apply {
+            setInteger(
+                MediaFormat.KEY_COLOR_FORMAT,
+                MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
+            )
             setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000)
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
@@ -264,10 +280,8 @@ class MainActivity : FlutterActivity() {
         var muxerStarted = false
         val bufferInfo = MediaCodec.BufferInfo()
 
-        val frameDurationUs = 1_000_000L / fps
-
         try {
-            frames.forEachIndexed { index, frameBytes ->
+            frames.forEach { frameBytes ->
                 val decoded = BitmapFactory.decodeByteArray(frameBytes, 0, frameBytes.size)
                 if (decoded != null) {
                     val scaled = Bitmap.createScaledBitmap(decoded, safeWidth, safeHeight, true)
@@ -293,11 +307,6 @@ class MainActivity : FlutterActivity() {
                     onTrackReady = { idx -> trackIndex = idx },
                     onMuxerStarted = { started -> muxerStarted = started }
                 )
-
-                val ptsUs = (index + 1) * frameDurationUs
-                if (ptsUs < 0) {
-                    // no-op guard
-                }
             }
 
             encoder.signalEndOfInputStream()
@@ -380,3 +389,4 @@ class MainActivity : FlutterActivity() {
         }
     }
 }
+
