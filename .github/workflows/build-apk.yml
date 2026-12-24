@@ -26,6 +26,14 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Verify v2 embedding files
+        run: |
+          ls -la android/app/src/main/AndroidManifest.xml
+          ls -la android/app/src/main/res/values/styles.xml
+          ls -la android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt
+          grep -n "flutterEmbedding" android/app/src/main/AndroidManifest.xml
+          rm -rf android/.gradle android/app/build build
+
       - name: Ensure Gradle wrapper
         run: |
           mkdir -p android/gradle/wrapper
@@ -36,8 +44,6 @@ jobs:
           zipStorePath=wrapper/dists
           distributionUrl=https\://services.gradle.org/distributions/gradle-8.7-all.zip
           EOF
-          ls -la android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt
-          grep -n "com.mytoonstudio/media" android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt
 
       - name: Get dependencies
         run: flutter pub get
