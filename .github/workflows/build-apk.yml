@@ -56,7 +56,6 @@ jobs:
             cp -f /tmp/toon_backup/MainActivity.kt "$TARGET_DIR/MainActivity.kt"
           fi
 
-          # Repo-তে থাকা MainActivity.kt দিয়ে নিশ্চিতভাবে ওভাররাইট
           if [ -f android/app/src/main/kotlin/com/mytoonstudio/MainActivity.kt ]; then
             echo "Using repo MainActivity.kt"
           fi
@@ -65,7 +64,6 @@ jobs:
             cp -f /tmp/toon_backup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           fi
 
-          # পুরনো ভুল প্যাকেজের MainActivity থাকলে সরিয়ে দিন (যদি থাকে)
           find android/app/src/main/kotlin -name "MainActivity.kt" ! -path "$TARGET_DIR/MainActivity.kt" -delete || true
 
           echo "=== Verify MainActivity.kt ==="
