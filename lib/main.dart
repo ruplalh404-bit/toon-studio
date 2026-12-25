@@ -781,7 +781,8 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
               height: 18,
               padding: const EdgeInsets.symmetric(horizontal: 6),
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.35),
+                color: color.withOpacity(0.35),
+                
                 border: Border.all(color: color),
                 borderRadius: BorderRadius.circular(4),
               ),
@@ -1232,7 +1233,8 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                 height: h * s.scaleY,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: fallback.withValues(alpha: 0.85),
+                  color: fallback.withOpacity(0.85),
+                  
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: Colors.black, width: 1.5),
                 ),
