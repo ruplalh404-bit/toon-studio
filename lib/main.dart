@@ -1451,12 +1451,12 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                     offset: Offset(sideOffset, 0),
                     child: _slotLayer(c.beard, 66, 44, Colors.brown.shade800, 'BEARD', 0),
                   ),
-                if (!isBack) ...[
+                                if (!isBack) ...[
                   if (eyeSlot.path != null)
                     Transform.translate(
                       offset: Offset(sideOffset, 0),
                       child: _slotLayer(eyeSlot, 54, 24, Colors.transparent, '', 0),
-                    )
+                    ),
                   else
                     Transform.translate(
                       offset: Offset(c.eyes.dx + sideOffset, c.eyes.dy),
@@ -1473,6 +1473,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                       child: _slotLayer(mouth, 40, 20, Colors.transparent, '', 0),
                     ),
                 ],
+                
                 _slotLayer(c.hairFront, 84, 58, isBack ? Colors.brown.shade900 : Colors.brown.shade700, 'HAIR', 0),
                 if (c.propMouth.visible) _slotLayer(c.propMouth, 56, 32, Colors.amber, 'NOTE', 0),
                 if (c.propR.visible) _slotLayer(c.propR, 80, 80, Colors.amber, 'PROP-R', 0),
