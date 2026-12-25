@@ -150,7 +150,6 @@ class StudioCharacter {
   final List<PartSlot> mouths = List.generate(8, (_) => PartSlot(dy: -50));
   final List<PartSlot> brows = List.generate(8, (_) => PartSlot(dy: -92));
 
-  // Per-pose PNG overrides for Front, 3/4 Front, Side, 3/4 Back, Back
   final Map<String, String?> poseHeadPaths = {};
   final Map<String, String?> poseBodyPaths = {};
   final Map<String, String?> poseHairBackPaths = {};
@@ -1382,9 +1381,8 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
           ],
         );
     }
-  }
-
-  Widget _slider(String label, double val, double min, double max, void Function(double) onSet) {
+    }
+    Widget _slider(String label, double val, double min, double max, void Function(double) onSet) {
     return Row(
       children: [
         SizedBox(width: 78, child: Text('$label: ${val.toStringAsFixed(1)}', style: const TextStyle(fontSize: 11))),
@@ -1418,7 +1416,42 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     final mouth = c.activeMouth(talkOpen);
     final brow = c.activeBrow();
     final eyeSlot = blink && c.eyesClosed.path != null ? c.eyesClosed : c.eyes;
-    final sideOffset = isSide ? 12.0 : (c.viewPose == StudioViewPose.threeQuarterFront || c.viewPose == StudioViewPose.threeQuarterBack ? 6.0 : 0.0);
+    final sideOffset = isSide
+        ? 12.0
+        : ((c.viewPose == StudioViewPose.threeQuarterFront || c.viewPose == StudioViewPose.threeQuarterBack)
+            ? 6.0
+            : 0.0);
+
+    final faceWidgets = <Widget>[];
+    if (!isBack) {
+      faceWidgets.add(
+        eyeSlot.path != null
+            ? Transform.translate(
+                offset: Offset(sideOffset, 0),
+                child: _slotLayer(eyeSlot, 54, 24, Colors.transparent, '', 0),
+              )
+            : Transform.translate(
+                offset: Offset(c.eyes.dx + sideOffset, c.eyes.dy),
+                child: Text(blink ? '--' : '•  •', style: const TextStyle(fontWeight: FontWeight.bold)),
+              ),
+      );
+      if (brow.path != null) {
+        faceWidgets.add(
+          Transform.translate(
+            offset: Offset(sideOffset, 0),
+            child: _slotLayer(brow, 58, 16, Colors.transparent, '', 0),
+          ),
+        );
+      }
+      if (mouth.path != null) {
+        faceWidgets.add(
+          Transform.translate(
+            offset: Offset(sideOffset, 0),
+            child: _slotLayer(mouth, 40, 20, Colors.transparent, '', 0),
+          ),
+        );
+      }
+    }
 
     return Opacity(
       opacity: c.opacity.clamp(0.05, 1.0),
@@ -1451,29 +1484,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                     offset: Offset(sideOffset, 0),
                     child: _slotLayer(c.beard, 66, 44, Colors.brown.shade800, 'BEARD', 0),
                   ),
-                                if (!isBack) ...[
-                  if (eyeSlot.path != null)
-                    Transform.translate(
-                      offset: Offset(sideOffset, 0),
-                      child: _slotLayer(eyeSlot, 54, 24, Colors.transparent, '', 0),
-                    ),
-                  else
-                    Transform.translate(
-                      offset: Offset(c.eyes.dx + sideOffset, c.eyes.dy),
-                      child: Text(blink ? '--' : '•  •', style: const TextStyle(fontWeight: FontWeight.bold)),
-                    ),
-                  if (brow.path != null)
-                    Transform.translate(
-                      offset: Offset(sideOffset, 0),
-                      child: _slotLayer(brow, 58, 16, Colors.transparent, '', 0),
-                    ),
-                  if (mouth.path != null)
-                    Transform.translate(
-                      offset: Offset(sideOffset, 0),
-                      child: _slotLayer(mouth, 40, 20, Colors.transparent, '', 0),
-                    ),
-                ],
-                
+                ...faceWidgets,
                 _slotLayer(c.hairFront, 84, 58, isBack ? Colors.brown.shade900 : Colors.brown.shade700, 'HAIR', 0),
                 if (c.propMouth.visible) _slotLayer(c.propMouth, 56, 32, Colors.amber, 'NOTE', 0),
                 if (c.propR.visible) _slotLayer(c.propR, 80, 80, Colors.amber, 'PROP-R', 0),
@@ -1484,7 +1495,8 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                     angle: armSwing,
                     alignment: Alignment.topCenter,
                     child: _slotLayer(c.armR, 30, 68, Colors.indigo.shade700, isBirdOrAnimal ? 'WING' : 'R-ARM', 0),
-                   ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -1521,5 +1533,5 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       ),
     );
   }
-                }
-                
+}
+
