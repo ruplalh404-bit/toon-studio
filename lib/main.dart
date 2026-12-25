@@ -48,27 +48,32 @@ enum PathMoveMode {
 
 enum Emotion { neutral, talk, angry, silent, happy, sad, fear, surprised }
 
+enum ActionCategory { all, movement, talk, hands, sleep, vehicle }
+
 enum ActionPreset {
-  idle,
-  walk,
-  run,
-  sit,
-  stand,
-  sleep,
-  eat,
-  drinkTea,
-  phoneCall,
-  digHoe,
-  cutGrass,
-  drawWell,
-  carryBasket,
-  oxCart,
-  cycle,
-  bikeRide,
-  carDrive,
-  pushCart,
-  animalwalk,
-  birdFlap,
+  idle(ActionCategory.movement),
+  stand(ActionCategory.movement),
+  sit(ActionCategory.movement),
+  walk(ActionCategory.movement),
+  run(ActionCategory.movement),
+  animalwalk(ActionCategory.movement),
+  birdFlap(ActionCategory.movement),
+  eat(ActionCategory.hands),
+  drinkTea(ActionCategory.hands),
+  phoneCall(ActionCategory.hands),
+  digHoe(ActionCategory.hands),
+  cutGrass(ActionCategory.hands),
+  drawWell(ActionCategory.hands),
+  carryBasket(ActionCategory.hands),
+  pushCart(ActionCategory.hands),
+  sleep(ActionCategory.sleep),
+  oxCart(ActionCategory.vehicle),
+  cycle(ActionCategory.vehicle),
+  bikeRide(ActionCategory.vehicle),
+  carDrive(ActionCategory.vehicle);
+
+  final ActionCategory category;
+  const ActionPreset(this.category);
 }
 
 class TimelineClip {
@@ -187,6 +192,7 @@ class StudioCharacter {
   StudioViewPose viewPose = StudioViewPose.front;
   PathMoveMode pathMode = PathMoveMode.none;
   bool autoPoseDirection = false;
+  bool pathGhostEnabled = false;
   bool flipLR = false;
   bool lipSync = true;
   bool autoBlink = true;
@@ -267,6 +273,7 @@ class StudioCharacter {
         'viewPose': viewPose.name,
         'pathMode': pathMode.name,
         'autoPoseDirection': autoPoseDirection,
+        'pathGhostEnabled': pathGhostEnabled,
         'flipLR': flipLR,
         'lipSync': lipSync,
         'autoBlink': autoBlink,
@@ -322,6 +329,7 @@ class StudioCharacter {
       pathMode = PathMoveMode.values.firstWhere((e) => e.name == modeName, orElse: () => PathMoveMode.none);
     }
     autoPoseDirection = (m['autoPoseDirection'] as bool?) ?? autoPoseDirection;
+    pathGhostEnabled = (m['pathGhostEnabled'] as bool?) ?? pathGhostEnabled;
     flipLR = (m['flipLR'] as bool?) ?? flipLR;
     lipSync = (m['lipSync'] as bool?) ?? lipSync;
     autoBlink = (m['autoBlink'] as bool?) ?? autoBlink;
@@ -447,6 +455,8 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
   final GlobalKey _stageKey = GlobalKey();
 
   StudioTab _tab = StudioTab.parts;
+  ActionCategory _actionCat = ActionCategory.all;
+
   final List<StudioCharacter> _chars = [StudioCharacter('c1', 'Hero 1')];
   int _selectedChar = 0;
   String _selectedPartKey = 'head';
@@ -454,7 +464,6 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
   final List<SceneItem> _scenes = [SceneItem('Scene 1')];
   int _selectedScene = 0;
 
-  // Multi-clip tracks (Split / Delete / Replace)
   final List<TimelineClip> _bgClips = [
     TimelineClip(id: 'bg1', title: 'Scene 1 BG', startSec: 0, durationSec: 20),
   ];
@@ -465,8 +474,9 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     TimelineClip(id: 'au1', title: 'None', startSec: 0, durationSec: 20),
   ];
 
-  String _activeTrack = 'char'; // 'bg' | 'char' | 'audio'
+  String _activeTrack = 'char';
   String? _selectedClipId;
+  String? _playingAudioPath;
 
   final int _fps = 30;
   int _frame = 0;
@@ -574,6 +584,13 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         _ => _charClips,
       };
 
+  TimelineClip? _findClipAtSec(List<TimelineClip> clips, double sec) {
+    for (final cl in clips) {
+      if (sec >= cl.startSec && sec <= cl.endSec) return cl;
+    }
+    return null;
+  }
+
   TimelineClip? _activeClip(String track) {
     final clips = _clipsForTrack(track);
     if (_selectedClipId != null) {
@@ -581,10 +598,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         if (cl.id == _selectedClipId) return cl;
       }
     }
-    for (final cl in clips) {
-      if (_curSec >= cl.startSec && _curSec <= cl.endSec) return cl;
-    }
-    return clips.isEmpty ? null : clips.first;
+    return _findClipAtSec(clips, _curSec) ?? (clips.isEmpty ? null : clips.first);
   }
 
   void _splitSelectedTrack() {
@@ -673,6 +687,60 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         clip.actionOverride = _c.action;
       });
       _toast('Character clip replaced with ${_c.name}');
+    }
+  }
+
+  Future<void> _addNextClip() async {
+    final clips = _clipsForTrack(_activeTrack);
+    double nextStart = 0;
+    for (final cl in clips) {
+      if (cl.endSec > nextStart) nextStart = cl.endSec;
+    }
+    if (_activeTrack == 'bg') {
+      final path = await _pickFile('image/*');
+      if (path == null) return;
+      _pushUndo();
+      setState(() {
+        final nc = TimelineClip(
+          id: 'bg_${DateTime.now().microsecondsSinceEpoch}',
+          title: path.split('/').last,
+          startSec: nextStart,
+          durationSec: 10,
+          path: path,
+        );
+        clips.add(nc);
+        _selectedClipId = nc.id;
+      });
+    } else if (_activeTrack == 'audio') {
+      final path = await _pickFile('audio/*');
+      if (path == null) return;
+      _pushUndo();
+      setState(() {
+        final nc = TimelineClip(
+          id: 'au_${DateTime.now().microsecondsSinceEpoch}',
+          title: path.split('/').last,
+          startSec: nextStart,
+          durationSec: 12,
+          path: path,
+        );
+        clips.add(nc);
+        _selectedClipId = nc.id;
+      });
+    } else {
+      _pushUndo();
+      setState(() {
+        final nc = TimelineClip(
+          id: 'ch_${DateTime.now().microsecondsSinceEpoch}',
+          title: '${_c.name} [${_c.viewPose.label}]',
+          startSec: nextStart,
+          durationSec: 10,
+          charId: _c.id,
+          poseOverride: _c.viewPose,
+          actionOverride: _c.action,
+        );
+        clips.add(nc);
+        _selectedClipId = nc.id;
+      });
     }
   }
 
@@ -882,30 +950,38 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     }
   }
 
+  Future<void> _syncAudioForSec(double sec) async {
+    final clip = _findClipAtSec(_audioClips, sec);
+    final path = clip?.path ?? _audioPath;
+    if (path == null || path == _playingAudioPath) return;
+    _playingAudioPath = path;
+    try {
+      await _channel.invokeMethod('playAudio', {'path': path, 'volume': _volume});
+    } catch (_) {}
+  }
+
   Future<void> _togglePlay() async {
     if (_playing) {
       _timer?.cancel();
+      _playingAudioPath = null;
       try {
         await _channel.invokeMethod('pauseAudio');
       } catch (_) {}
       setState(() => _playing = false);
       return;
     }
-    if (_audioPath != null) {
-      try {
-        await _channel.invokeMethod('playAudio', {'path': _audioPath, 'volume': _volume});
-      } catch (_) {}
-    }
+    await _syncAudioForSec(_curSec);
     setState(() => _playing = true);
-    _timer = Timer.periodic(Duration(milliseconds: (1000 / _fps).round().clamp(16, 100)), (_) {
+    _timer = Timer.periodic(Duration(milliseconds: (1000 / _fps).round().clamp(16, 100)), (_) async {
       setState(() {
         _frame++;
-        final hasActiveCharClip = _charClips.any((cl) => _curSec >= cl.startSec && _curSec <= cl.endSec);
+        final hasActiveCharClip = _findClipAtSec(_charClips, _curSec) != null;
         if (!hasActiveCharClip) return;
         for (final c in _chars) {
           _stepPathAnimation(c, _frame);
         }
       });
+      await _syncAudioForSec(_curSec);
     });
   }
 
@@ -998,8 +1074,8 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     final totalSec = (_exportMinutes * 60).toDouble();
     final curSec = _curSec.clamp(0.0, totalSec);
 
-    final activeBg = _bgClips.where((cl) => curSec >= cl.startSec && curSec <= cl.endSec).cast<TimelineClip?>().firstOrNull;
-    final activeCharClips = _charClips.where((cl) => curSec >= cl.startSec && curSec <= cl.endSec).toList();
+    final activeBg = _findClipAtSec(_bgClips, curSec);
+    final activeCharClip = _findClipAtSec(_charClips, curSec);
     final bgPath = activeBg?.path ?? _scene.bgPath;
     final greenBg = activeBg?.greenBg ?? _scene.greenBg;
 
@@ -1031,29 +1107,29 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-            child: Row(
+          SizedBox(
+            height: 32,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               children: [
-                Expanded(
-                  child: Text(
-                    '${c.name} | ${c.viewPose.label} | ${c.effectivePathMode.label} | ${_fmtSec(curSec.floor())}/${_fmtSec(totalSec.floor())}',
-                    style: const TextStyle(fontSize: 11),
-                    overflow: TextOverflow.ellipsis,
+                for (int i = 0; i < _chars.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: ChoiceChip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(_chars[i].name, style: const TextStyle(fontSize: 10)),
+                      selected: _selectedChar == i,
+                      onSelected: (_) => setState(() => _selectedChar = i),
+                    ),
                   ),
-                ),
-                IconButton(
+                ActionChip(
                   visualDensity: VisualDensity.compact,
-                  icon: Icon(_showPathOverlay ? Icons.route : Icons.hide_source, size: 18),
-                  onPressed: () => setState(() => _showPathOverlay = !_showPathOverlay),
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.person_add),
+                  label: const Text('+ Char', style: TextStyle(fontSize: 10)),
                   onPressed: () {
                     _pushUndo();
                     setState(() {
-                      _chars.add(StudioCharacter('c${_chars.length + 1}', 'Hero ${_chars.length + 1}')..x = 65);
+                      _chars.add(StudioCharacter('c${_chars.length + 1}', 'Hero ${_chars.length + 1}')..x = 55);
                       _selectedChar = _chars.length - 1;
                     });
                   },
@@ -1107,15 +1183,12 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                             ),
                           ),
                         ),
-                      if (activeCharClips.isNotEmpty)
+                      if (activeCharClip != null)
                         Stack(
                           alignment: Alignment.center,
                           children: [
                             for (int i = 0; i < _chars.length; i++)
-                              ImageFiltered(
-                                imageFilter: ui.ImageFilter.blur(sigmaX: _chars[i].charBlur, sigmaY: _chars[i].charBlur),
-                                child: _drawChar(_chars[i], i, t, blink, talkOpen),
-                              ),
+                              _draggableCharLayer(i, _chars[i], t, blink, talkOpen),
                           ],
                         ),
                       if (_showPathOverlay && c.effectivePathMode == PathMoveMode.waypoints && c.pathPoints.length >= 2)
@@ -1125,6 +1198,14 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                             painter: _PathOverlayPainter(c.pathPoints),
                           ),
                         ),
+                      Positioned(
+                        left: 8,
+                        top: 6,
+                        child: Text(
+                          '${c.name} | ${c.viewPose.label} | ${c.action.name} | ${_fmtSec(curSec.floor())}/${_fmtSec(totalSec.floor())}',
+                          style: const TextStyle(fontSize: 10, shadows: [Shadow(blurRadius: 4, color: Colors.black)]),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1156,6 +1237,43 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     );
   }
 
+  Widget _draggableCharLayer(int idx, StudioCharacter ch, double t, bool blink, bool talkOpen) {
+    final isSelected = _selectedChar == idx;
+    return GestureDetector(
+      onTap: () => setState(() => _selectedChar = idx),
+      onPanStart: (_) {
+        _pushUndo();
+        setState(() => _selectedChar = idx);
+      },
+      onPanUpdate: (d) {
+        setState(() {
+          ch.x = (ch.x + d.delta.dx).clamp(-220, 220);
+          ch.y = (ch.y + d.delta.dy).clamp(-140, 140);
+          if (ch.effectivePathMode == PathMoveMode.waypoints && ch.pathPoints.isNotEmpty) {
+            ch.pathPoints[ch.pathPoints.length - 1] = Offset(ch.x, ch.y);
+          }
+        });
+      },
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (isSelected && ch.pathGhostEnabled)
+            Opacity(
+              opacity: 0.35,
+              child: Transform.translate(
+                offset: const Offset(36, -14),
+                child: _drawChar(ch, idx, t, blink, talkOpen),
+              ),
+            ),
+          ImageFiltered(
+            imageFilter: ui.ImageFilter.blur(sigmaX: ch.charBlur, sigmaY: ch.charBlur),
+            child: _drawChar(ch, idx, t, blink, talkOpen),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildClipToolbar() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -1172,24 +1290,10 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
               ),
             ),
           const Spacer(),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.content_cut, size: 18),
-            tooltip: 'Split Clip',
-            onPressed: _splitSelectedTrack,
-          ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.swap_horiz, size: 18),
-            tooltip: 'Replace Clip',
-            onPressed: _replaceSelectedClip,
-          ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.delete_outline, size: 18),
-            tooltip: 'Delete Clip',
-            onPressed: _deleteSelectedClip,
-          ),
+          IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.add_box_outlined, size: 18), tooltip: 'Add Next Clip', onPressed: _addNextClip),
+          IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.content_cut, size: 18), tooltip: 'Split Clip', onPressed: _splitSelectedTrack),
+          IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.swap_horiz, size: 18), tooltip: 'Replace Clip', onPressed: _replaceSelectedClip),
+          IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.delete_outline, size: 18), tooltip: 'Delete Clip', onPressed: _deleteSelectedClip),
         ],
       ),
     );
@@ -1303,9 +1407,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                         alignment: Alignment.centerLeft,
                         child: Row(
                           children: [
-                            Expanded(
-                              child: Text(cl.title, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9)),
-                            ),
+                            Expanded(child: Text(cl.title, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9))),
                             GestureDetector(
                               onHorizontalDragStart: (_) => _pushUndo(),
                               onHorizontalDragUpdate: (d) {
@@ -1341,47 +1443,16 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
               spacing: 6,
               runSpacing: 4,
               children: [
-                for (final k in [
-                  'hairBack',
-                  'head',
-                  'hairFront',
-                  'beard',
-                  'eyes',
-                  'eyesClosed',
-                  'body',
-                  'armL',
-                  'armR',
-                  'legL',
-                  'legR',
-                  'vehicle',
-                  'propR',
-                  'propL',
-                  'propMouth',
-                ])
-                  ChoiceChip(
-                    label: Text(k),
-                    selected: _selectedPartKey == k,
-                    onSelected: (_) => setState(() => _selectedPartKey = k),
-                  ),
+                for (final k in ['hairBack', 'head', 'hairFront', 'beard', 'eyes', 'eyesClosed', 'body', 'armL', 'armR', 'legL', 'legR', 'vehicle', 'propR', 'propL', 'propMouth'])
+                  ChoiceChip(label: Text(k), selected: _selectedPartKey == k, onSelected: (_) => setState(() => _selectedPartKey = k)),
               ],
             ),
             const SizedBox(height: 6),
             Wrap(
               spacing: 6,
               children: [
-                FilledButton.icon(
-                  onPressed: () => _attachPart(_selectedPartKey),
-                  icon: const Icon(Icons.add_photo_alternate),
-                  label: Text('PNG: $_selectedPartKey'),
-                ),
-                FilterChip(
-                  label: const Text('Visible'),
-                  selected: slot.visible,
-                  onSelected: (v) {
-                    _pushUndo();
-                    setState(() => slot.visible = v);
-                  },
-                ),
+                FilledButton.icon(onPressed: () => _attachPart(_selectedPartKey), icon: const Icon(Icons.add_photo_alternate), label: Text('PNG: $_selectedPartKey')),
+                FilterChip(label: const Text('Visible'), selected: slot.visible, onSelected: (v) { _pushUndo(); setState(() => slot.visible = v); }),
                 ActionChip(label: const Text('Save Rig'), onPressed: _saveNamedRigDialog),
               ],
             ),
@@ -1422,132 +1493,47 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                   ),
               ],
             ),
-            SwitchListTile(
-              dense: true,
-              title: const Text('Auto Path by View Pose'),
-              value: c.autoPoseDirection,
-              onChanged: (v) {
-                _pushUndo();
-                setState(() => c.autoPoseDirection = v);
-              },
-            ),
+            SwitchListTile(dense: true, title: const Text('Path Ghost Preview'), value: c.pathGhostEnabled, onChanged: (v) { _pushUndo(); setState(() => c.pathGhostEnabled = v); }),
+            SwitchListTile(dense: true, title: const Text('Auto Path by View Pose'), value: c.autoPoseDirection, onChanged: (v) { _pushUndo(); setState(() => c.autoPoseDirection = v); }),
             Wrap(
               spacing: 6,
               children: [
                 for (final g in ['Male', 'Female', 'Animal', 'Bird'])
-                  ChoiceChip(
-                    label: Text(g),
-                    selected: c.gender == g,
-                    onSelected: (_) {
-                      _pushUndo();
-                      setState(() {
-                        c.gender = g;
-                        if (g == 'Female') c.beard.visible = false;
-                      });
-                    },
-                  ),
+                  ChoiceChip(label: Text(g), selected: c.gender == g, onSelected: (_) { _pushUndo(); setState(() { c.gender = g; if (g == 'Female') c.beard.visible = false; }); }),
               ],
             ),
             Wrap(
               spacing: 6,
               children: [
-                ActionChip(
-                  label: Text('Open Eyes PNG${c.eyes.path != null ? " ✓" : ""}'),
-                  onPressed: () => _attachPart('eyes'),
-                ),
-                ActionChip(
-                  label: Text('Blink/Closed PNG${c.eyesClosed.path != null ? " ✓" : ""}'),
-                  onPressed: () => _attachPart('eyesClosed'),
-                ),
+                ActionChip(label: Text('Open Eyes PNG${c.eyes.path != null ? " ✓" : ""}'), onPressed: () => _attachPart('eyes')),
+                ActionChip(label: Text('Blink/Closed PNG${c.eyesClosed.path != null ? " ✓" : ""}'), onPressed: () => _attachPart('eyesClosed')),
               ],
             ),
-            SwitchListTile(
-              dense: true,
-              title: const Text('Auto Eye Blink'),
-              value: c.autoBlink,
-              onChanged: (v) {
-                _pushUndo();
-                setState(() => c.autoBlink = v);
-              },
-            ),
-            SwitchListTile(
-              dense: true,
-              title: const Text('Test Blink (Closed Eye)'),
-              value: c.forceBlink,
-              onChanged: (v) {
-                _pushUndo();
-                setState(() => c.forceBlink = v);
-              },
-            ),
+            SwitchListTile(dense: true, title: const Text('Auto Eye Blink'), value: c.autoBlink, onChanged: (v) { _pushUndo(); setState(() => c.autoBlink = v); }),
+            SwitchListTile(dense: true, title: const Text('Test Blink (Closed Eye)'), value: c.forceBlink, onChanged: (v) { _pushUndo(); setState(() => c.forceBlink = v); }),
             _slider('Blink Gap', c.blinkIntervalFrames.toDouble(), 25, 240, (v) => c.blinkIntervalFrames = v.round()),
-            SwitchListTile(
-              dense: true,
-              title: const Text('Beard (দাঁড়ি)'),
-              value: c.beard.visible,
-              onChanged: (v) {
-                _pushUndo();
-                setState(() => c.beard.visible = v);
-              },
-            ),
-            SwitchListTile(
-              dense: true,
-              title: const Text('Lip-Sync / Talk'),
-              value: c.lipSync,
-              onChanged: (v) {
-                _pushUndo();
-                setState(() => c.lipSync = v);
-              },
-            ),
-            SwitchListTile(
-              dense: true,
-              title: const Text('Flip L/R'),
-              value: c.flipLR,
-              onChanged: (v) {
-                _pushUndo();
-                setState(() => c.flipLR = v);
-              },
-            ),
+            SwitchListTile(dense: true, title: const Text('Beard (দাঁড়ি)'), value: c.beard.visible, onChanged: (v) { _pushUndo(); setState(() => c.beard.visible = v); }),
+            SwitchListTile(dense: true, title: const Text('Lip-Sync / Talk'), value: c.lipSync, onChanged: (v) { _pushUndo(); setState(() => c.lipSync = v); }),
+            SwitchListTile(dense: true, title: const Text('Flip L/R'), value: c.flipLR, onChanged: (v) { _pushUndo(); setState(() => c.flipLR = v); }),
             Wrap(
               spacing: 4,
               runSpacing: 4,
               children: [
                 for (final e in Emotion.values)
-                  ChoiceChip(
-                    label: Text(e.name),
-                    selected: c.emotion == e,
-                    onSelected: (_) {
-                      _pushUndo();
-                      setState(() => c.emotion = e);
-                    },
-                  ),
+                  ChoiceChip(label: Text(e.name), selected: c.emotion == e, onSelected: (_) { _pushUndo(); setState(() => c.emotion = e); }),
               ],
             ),
             const SizedBox(height: 6),
-            Wrap(
-              spacing: 4,
-              children: [
-                for (int i = 0; i < 8; i++)
-                  ActionChip(
-                    label: Text('M${i + 1}${c.mouths[i].path != null ? " ✓" : ""}'),
-                    onPressed: () => _attachPart('mouth_$i'),
-                  ),
-              ],
-            ),
+            Wrap(spacing: 4, children: [for (int i = 0; i < 8; i++) ActionChip(label: Text('M${i + 1}${c.mouths[i].path != null ? " ✓" : ""}'), onPressed: () => _attachPart('mouth_$i'))]),
             const SizedBox(height: 4),
-            Wrap(
-              spacing: 4,
-              children: [
-                for (int i = 0; i < 8; i++)
-                  ActionChip(
-                    label: Text('B${i + 1}${c.brows[i].path != null ? " ✓" : ""}'),
-                    onPressed: () => _attachPart('brow_$i'),
-                  ),
-              ],
-            ),
+            Wrap(spacing: 4, children: [for (int i = 0; i < 8; i++) ActionChip(label: Text('B${i + 1}${c.brows[i].path != null ? " ✓" : ""}'), onPressed: () => _attachPart('brow_$i'))]),
           ],
         );
 
       case StudioTab.library:
+        final filteredActions = _actionCat == ActionCategory.all
+            ? ActionPreset.values
+            : ActionPreset.values.where((a) => a.category == _actionCat).toList();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1560,13 +1546,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                   ChoiceChip(
                     label: Text(mode.label),
                     selected: c.pathMode == mode,
-                    onSelected: (_) {
-                      _pushUndo();
-                      setState(() {
-                        c.autoPoseDirection = false;
-                        c.pathMode = mode;
-                      });
-                    },
+                    onSelected: (_) { _pushUndo(); setState(() { c.autoPoseDirection = false; c.pathMode = mode; }); },
                   ),
               ],
             ),
@@ -1574,13 +1554,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
             Wrap(
               spacing: 6,
               children: [
-                ActionChip(
-                  label: const Text('+ Waypoint'),
-                  onPressed: () {
-                    _pushUndo();
-                    setState(() => c.pathPoints.add(Offset(c.x, c.y)));
-                  },
-                ),
+                ActionChip(label: const Text('+ Waypoint'), onPressed: () { _pushUndo(); setState(() => c.pathPoints.add(Offset(c.x, c.y))); }),
                 ActionChip(
                   label: const Text('Reset Path'),
                   onPressed: () {
@@ -1588,20 +1562,41 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                     setState(() {
                       c.x = 0;
                       c.y = 0;
-                      c.pathPoints
-                        ..clear()
-                        ..addAll([const Offset(-110, 20), const Offset(0, -25), const Offset(110, 20)]);
+                      c.pathPoints..clear()..addAll([const Offset(-110, 20), const Offset(0, -25), const Offset(110, 20)]);
                     });
                   },
                 ),
-                FilterChip(
-                  label: const Text('Loop Path'),
-                  selected: c.pathLoop,
-                  onSelected: (v) {
-                    _pushUndo();
-                    setState(() => c.pathLoop = v);
-                  },
-                ),
+                FilterChip(label: const Text('Loop Path'), selected: c.pathLoop, onSelected: (v) { _pushUndo(); setState(() => c.pathLoop = v); }),
+              ],
+            ),
+            const SizedBox(height: 6),
+            const Text('Animation Category:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+            Wrap(
+              spacing: 5,
+              children: [
+                for (final cat in ActionCategory.values)
+                  ChoiceChip(label: Text(cat.name), selected: _actionCat == cat, onSelected: (_) => setState(() => _actionCat = cat)),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 5,
+              runSpacing: 4,
+              children: [
+                for (final act in filteredActions)
+                  ChoiceChip(
+                    label: Text(act.name),
+                    selected: c.action == act,
+                    onSelected: (_) {
+                      _pushUndo();
+                      setState(() {
+                        c.action = act;
+                        if (act == ActionPreset.carDrive || act == ActionPreset.bikeRide || act == ActionPreset.cycle || act == ActionPreset.oxCart || act == ActionPreset.pushCart) {
+                          c.vehicle.visible = true;
+                        }
+                      });
+                    },
+                  ),
               ],
             ),
             const SizedBox(height: 6),
@@ -1617,46 +1612,11 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
             ),
             if (_namedRigs.isNotEmpty) ...[
               const SizedBox(height: 6),
-              const Text('Saved Rigs:', style: TextStyle(fontWeight: FontWeight.bold)),
               Wrap(
                 spacing: 6,
-                children: _namedRigs.keys
-                    .map((k) => ActionChip(
-                          label: Text('Load: $k'),
-                          onPressed: () {
-                            _pushUndo();
-                            setState(() => c.applyJson(Map<String, dynamic>.from(_namedRigs[k] as Map)));
-                            _toast('Loaded $k');
-                          },
-                        ))
-                    .toList(),
+                children: _namedRigs.keys.map((k) => ActionChip(label: Text('Load: $k'), onPressed: () { _pushUndo(); setState(() => c.applyJson(Map<String, dynamic>.from(_namedRigs[k] as Map))); })).toList(),
               ),
             ],
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 5,
-              runSpacing: 4,
-              children: [
-                for (final act in ActionPreset.values)
-                  ChoiceChip(
-                    label: Text(act.name),
-                    selected: c.action == act,
-                    onSelected: (_) {
-                      _pushUndo();
-                      setState(() {
-                        c.action = act;
-                        if (act == ActionPreset.carDrive ||
-                            act == ActionPreset.bikeRide ||
-                            act == ActionPreset.cycle ||
-                            act == ActionPreset.oxCart ||
-                            act == ActionPreset.pushCart) {
-                          c.vehicle.visible = true;
-                        }
-                      });
-                    },
-                  ),
-              ],
-            ),
           ],
         );
 
@@ -1664,19 +1624,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SwitchListTile(
-              dense: true,
-              title: const Text('Green BG (Chroma Key)'),
-              value: _scene.greenBg,
-              onChanged: (v) {
-                _pushUndo();
-                setState(() {
-                  _scene.greenBg = v;
-                  final clip = _activeClip('bg');
-                  if (clip != null) clip.greenBg = v;
-                });
-              },
-            ),
+            SwitchListTile(dense: true, title: const Text('Green BG (Chroma Key)'), value: _scene.greenBg, onChanged: (v) { _pushUndo(); setState(() { _scene.greenBg = v; final clip = _activeClip('bg'); if (clip != null) clip.greenBg = v; }); }),
             FilledButton.icon(
               onPressed: () async {
                 final p = await _pickFile('image/*');
@@ -1686,11 +1634,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                     _scene.bgPath = p;
                     _scene.greenBg = false;
                     final clip = _activeClip('bg');
-                    if (clip != null) {
-                      clip.path = p;
-                      clip.greenBg = false;
-                      clip.title = p.split('/').last;
-                    }
+                    if (clip != null) { clip.path = p; clip.greenBg = false; clip.title = p.split('/').last; }
                   });
                 }
               },
@@ -1701,34 +1645,13 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
             _slider('BG Blur', _scene.bgBlur, 0, 14, (v) => _scene.bgBlur = v),
             _slider('BG X', _scene.bgDx, -180, 180, (v) => _scene.bgDx = v),
             _slider('BG Y', _scene.bgDy, -120, 120, (v) => _scene.bgDy = v),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (int i = 0; i < _scenes.length; i++)
-                  ChoiceChip(
-                    label: Text(_scenes[i].title),
-                    selected: _selectedScene == i,
-                    onSelected: (_) => setState(() => _selectedScene = i),
-                  ),
-                ActionChip(
-                  label: const Text('+ Scene'),
-                  onPressed: () {
-                    _pushUndo();
-                    setState(() {
-                      _scenes.add(SceneItem('Scene ${_scenes.length + 1}'));
-                      _selectedScene = _scenes.length - 1;
-                    });
-                  },
-                ),
-              ],
-            ),
           ],
         );
 
       case StudioTab.properties:
         return Column(
           children: [
-            _slider('Pos X', c.x, -180, 180, (v) => c.x = v),
+            _slider('Pos X', c.x, -220, 220, (v) => c.x = v),
             _slider('Pos Y', c.y, -140, 140, (v) => c.y = v),
             _slider('Scale X', c.scaleX, 0.3, 2.5, (v) => c.scaleX = v),
             _slider('Scale Y', c.scaleY, 0.3, 2.5, (v) => c.scaleY = v),
@@ -1753,22 +1676,14 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                     _audioPath = path;
                     _audioName = path.split('/').last;
                     final clip = _activeClip('audio');
-                    if (clip != null) {
-                      clip.path = path;
-                      clip.title = _audioName;
-                    }
+                    if (clip != null) { clip.path = path; clip.title = _audioName; }
                   });
                 }
               },
               icon: const Icon(Icons.audiotrack),
               label: const Text('Pick / Replace Audio'),
             ),
-            _slider('Volume', _volume, 0, 1, (v) async {
-              _volume = v;
-              try {
-                await _channel.invokeMethod('setVolume', {'volume': v});
-              } catch (_) {}
-            }),
+            _slider('Volume', _volume, 0, 1, (v) async { _volume = v; try { await _channel.invokeMethod('setVolume', {'volume': v}); } catch (_) {} }),
           ],
         );
 
@@ -1781,7 +1696,8 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
             Wrap(
               spacing: 6,
               children: [
-                FilledButton.icon(onPressed: _splitSelectedTrack, icon: const Icon(Icons.content_cut), label: const Text('Split')),
+                FilledButton.icon(onPressed: _addNextClip, icon: const Icon(Icons.add), label: const Text('Add Clip')),
+                OutlinedButton.icon(onPressed: _splitSelectedTrack, icon: const Icon(Icons.content_cut), label: const Text('Split')),
                 OutlinedButton.icon(onPressed: _replaceSelectedClip, icon: const Icon(Icons.swap_horiz), label: const Text('Replace')),
                 OutlinedButton.icon(onPressed: _deleteSelectedClip, icon: const Icon(Icons.delete_outline), label: const Text('Delete')),
               ],
@@ -1793,26 +1709,12 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final m in [1, 5, 10, 20])
-                  ChoiceChip(
-                    label: Text('${m}m'),
-                    selected: _exportMinutes == m,
-                    onSelected: (_) => setState(() => _exportMinutes = m),
-                  ),
-              ],
-            ),
+            Wrap(spacing: 6, children: [for (final m in [1, 5, 10, 20]) ChoiceChip(label: Text('${m}m'), selected: _exportMinutes == m, onSelected: (_) => setState(() => _exportMinutes = m))]),
             const SizedBox(height: 8),
             Wrap(
               spacing: 6,
               children: [
-                FilledButton.icon(
-                  onPressed: _rendering ? null : _exportMp4,
-                  icon: const Icon(Icons.movie),
-                  label: Text(_rendering ? 'Exporting...' : 'MP4'),
-                ),
+                FilledButton.icon(onPressed: _rendering ? null : _exportMp4, icon: const Icon(Icons.movie), label: Text(_rendering ? 'Exporting...' : 'MP4')),
                 OutlinedButton.icon(onPressed: _snapshotPng, icon: const Icon(Icons.image), label: const Text('PNG')),
                 OutlinedButton.icon(onPressed: _saveNamedRigDialog, icon: const Icon(Icons.bookmark_add), label: const Text('Save Named')),
                 OutlinedButton.icon(onPressed: _saveRigJson, icon: const Icon(Icons.save), label: const Text('Save Rig')),
@@ -1845,54 +1747,69 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     final isBirdOrAnimal = c.gender == 'Bird' || c.gender == 'Animal';
     final isBack = c.isBackFacing;
     final isSide = c.viewPose == StudioViewPose.side;
-    final bob = switch (c.action) {
-      ActionPreset.walk || ActionPreset.run || ActionPreset.pushCart => math.sin(t * 2) * 5,
-      ActionPreset.birdFlap => math.sin(t * 3.5) * 10,
-      _ => 0.0,
-    };
-    final armSwing = switch (c.action) {
-      ActionPreset.walk || ActionPreset.run => math.sin(t * 2) * 0.45,
-      ActionPreset.digHoe || ActionPreset.cutGrass => math.sin(t * 2.5) * 0.6,
-      _ => 0.0,
-    };
+    final pulse = math.sin(t * 2.4);
+
+    double bob = 0;
+    double armLAngle = 0;
+    double armRAngle = 0;
+    double armLShiftX = 0;
+    double armLShiftY = 0;
+    double armRShiftX = 0;
+    double armRShiftY = 0;
+    double headTilt = 0;
+    double bodyRot = 0;
+
+    switch (c.action) {
+      case ActionPreset.walk || ActionPreset.run || ActionPreset.pushCart:
+        bob = pulse * 5;
+        armLAngle = -pulse * 0.48;
+        armRAngle = pulse * 0.48;
+        break;
+      case ActionPreset.birdFlap:
+        bob = math.sin(t * 3.5) * 10;
+        armLAngle = -0.5 - pulse * 0.6;
+        armRAngle = 0.5 + pulse * 0.6;
+        break;
+      case ActionPreset.eat || ActionPreset.drinkTea:
+        headTilt = (pulse * 0.08).abs();
+        armRShiftX = -16;
+        armRShiftY = -42 - (pulse.abs() * 14);
+        armRAngle = -1.15 - (pulse.abs() * 0.35);
+        break;
+      case ActionPreset.phoneCall:
+        armRShiftX = -12;
+        armRShiftY = -48;
+        armRAngle = -1.35;
+        headTilt = 0.06;
+        break;
+      case ActionPreset.digHoe || ActionPreset.cutGrass:
+        armLAngle = -0.6 + pulse * 0.55;
+        armRAngle = -0.45 + pulse * 0.55;
+        bodyRot = pulse * 0.08;
+        break;
+      case ActionPreset.sleep:
+        bodyRot = -1.25;
+        bob = 28;
+        break;
+      default:
+        bob = pulse * 1.5;
+        break;
+    }
+
     final mouth = c.activeMouth(talkOpen);
     final brow = c.activeBrow();
     final eyeSlot = blink && c.eyesClosed.path != null ? c.eyesClosed : c.eyes;
-    final sideOffset = isSide
-        ? 12.0
-        : ((c.viewPose == StudioViewPose.threeQuarterFront || c.viewPose == StudioViewPose.threeQuarterBack)
-            ? 6.0
-            : 0.0);
+    final sideOffset = isSide ? 12.0 : ((c.viewPose == StudioViewPose.threeQuarterFront || c.viewPose == StudioViewPose.threeQuarterBack) ? 6.0 : 0.0);
 
     final faceWidgets = <Widget>[];
     if (!isBack) {
       faceWidgets.add(
         eyeSlot.path != null
-            ? Transform.translate(
-                offset: Offset(sideOffset, 0),
-                child: _slotLayer(eyeSlot, 54, 24, Colors.transparent, '', 0),
-              )
-            : Transform.translate(
-                offset: Offset(c.eyes.dx + sideOffset, c.eyes.dy),
-                child: Text(blink ? '--' : '•  •', style: const TextStyle(fontWeight: FontWeight.bold)),
-              ),
+            ? Transform.translate(offset: Offset(sideOffset, 0), child: _slotLayer(eyeSlot, 54, 24, Colors.transparent, '', 0))
+            : Transform.translate(offset: Offset(c.eyes.dx + sideOffset, c.eyes.dy), child: Text(blink ? '--' : '•  •', style: const TextStyle(fontWeight: FontWeight.bold))),
       );
-      if (brow.path != null) {
-        faceWidgets.add(
-          Transform.translate(
-            offset: Offset(sideOffset, 0),
-            child: _slotLayer(brow, 58, 16, Colors.transparent, '', 0),
-          ),
-        );
-      }
-      if (mouth.path != null) {
-        faceWidgets.add(
-          Transform.translate(
-            offset: Offset(sideOffset, 0),
-            child: _slotLayer(mouth, 40, 20, Colors.transparent, '', 0),
-          ),
-        );
-      }
+      if (brow.path != null) faceWidgets.add(Transform.translate(offset: Offset(sideOffset, 0), child: _slotLayer(brow, 58, 16, Colors.transparent, '', 0)));
+      if (mouth.path != null) faceWidgets.add(Transform.translate(offset: Offset(sideOffset, 0), child: _slotLayer(mouth, 40, 20, Colors.transparent, '', 0)));
     }
 
     return Opacity(
@@ -1900,7 +1817,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       child: Transform.translate(
         offset: Offset(c.x, c.y + bob),
         child: Transform.rotate(
-          angle: c.rotation * math.pi / 180,
+          angle: c.rotation * math.pi / 180 + bodyRot,
           child: Transform.scale(
             scaleX: (c.flipLR ? -1 : 1) * c.scaleX,
             scaleY: c.scaleY,
@@ -1909,35 +1826,31 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
               children: [
                 if (c.vehicle.visible) _slotLayer(c.vehicle, 180, 90, Colors.teal, 'VEHICLE', 0),
                 _slotLayer(c.hairBack, 92, 92, Colors.brown.shade900, '', 0),
-                _slotLayer(c.legL, 28, 66, Colors.blueGrey.shade700, 'L-LEG', -armSwing * 0.6),
-                _slotLayer(c.legR, 28, 66, Colors.blueGrey.shade800, 'R-LEG', armSwing * 0.6),
+                _slotLayer(c.legL, 28, 66, Colors.blueGrey.shade700, 'L-LEG', -armLAngle * 0.6),
+                _slotLayer(c.legR, 28, 66, Colors.blueGrey.shade800, 'R-LEG', -armRAngle * 0.6),
                 Transform.translate(
-                  offset: Offset(c.armL.dx, c.armL.dy),
-                  child: Transform.rotate(
-                    angle: -armSwing,
-                    alignment: Alignment.topCenter,
-                    child: _slotLayer(c.armL, 30, 68, Colors.indigo.shade700, 'L-ARM', 0),
-                  ),
+                  offset: Offset(c.armL.dx + armLShiftX, c.armL.dy + armLShiftY),
+                  child: Transform.rotate(angle: armLAngle, alignment: Alignment.topCenter, child: _slotLayer(c.armL, 30, 68, Colors.indigo.shade700, 'L-ARM', 0)),
                 ),
                 _slotLayer(c.body, 84, 90, Colors.deepPurple, 'BODY', 0),
-                _slotLayer(c.head, 82, 76, Colors.amber.shade300, 'HEAD', 0),
-                if (!isBack && c.gender != 'Female')
-                  Transform.translate(
-                    offset: Offset(sideOffset, 0),
-                    child: _slotLayer(c.beard, 66, 44, Colors.brown.shade800, 'BEARD', 0),
+                Transform.rotate(
+                  angle: headTilt,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      _slotLayer(c.head, 82, 76, Colors.amber.shade300, 'HEAD', 0),
+                      if (!isBack && c.gender != 'Female') Transform.translate(offset: Offset(sideOffset, 0), child: _slotLayer(c.beard, 66, 44, Colors.brown.shade800, 'BEARD', 0)),
+                      ...faceWidgets,
+                      _slotLayer(c.hairFront, 84, 58, isBack ? Colors.brown.shade900 : Colors.brown.shade700, 'HAIR', 0),
+                    ],
                   ),
-                ...faceWidgets,
-                _slotLayer(c.hairFront, 84, 58, isBack ? Colors.brown.shade900 : Colors.brown.shade700, 'HAIR', 0),
+                ),
                 if (c.propMouth.visible) _slotLayer(c.propMouth, 56, 32, Colors.amber, 'NOTE', 0),
                 if (c.propR.visible) _slotLayer(c.propR, 80, 80, Colors.amber, 'PROP-R', 0),
                 if (c.propL.visible) _slotLayer(c.propL, 80, 80, Colors.cyan, 'PROP-L', 0),
                 Transform.translate(
-                  offset: Offset(c.armR.dx, c.armR.dy),
-                  child: Transform.rotate(
-                    angle: armSwing,
-                    alignment: Alignment.topCenter,
-                    child: _slotLayer(c.armR, 30, 68, Colors.indigo.shade700, isBirdOrAnimal ? 'WING' : 'R-ARM', 0),
-                  ),
+                  offset: Offset(c.armR.dx + armRShiftX, c.armR.dy + armRShiftY),
+                  child: Transform.rotate(angle: armRAngle, alignment: Alignment.topCenter, child: _slotLayer(c.armR, 30, 68, Colors.indigo.shade700, isBirdOrAnimal ? 'WING' : 'R-ARM', 0)),
                 ),
               ],
             ),
@@ -1957,22 +1870,13 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                 width: w * s.scaleX,
                 height: h * s.scaleY,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: fallback.withOpacity(0.85),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.black, width: 1.5),
-                ),
+                decoration: BoxDecoration(color: fallback.withOpacity(0.85), borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.black, width: 1.5)),
                 child: Text(label, style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.white)),
               ));
-    if (s.blur > 0) {
-      child = ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: s.blur, sigmaY: s.blur), child: child);
-    }
+    if (s.blur > 0) child = ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: s.blur, sigmaY: s.blur), child: child);
     return Opacity(
       opacity: s.opacity.clamp(0.05, 1.0),
-      child: Transform.translate(
-        offset: Offset(s.dx, s.dy),
-        child: Transform.rotate(angle: angle + s.rotation, alignment: Alignment.topCenter, child: child),
-      ),
+      child: Transform.translate(offset: Offset(s.dx, s.dy), child: Transform.rotate(angle: angle + s.rotation, alignment: Alignment.topCenter, child: child)),
     );
   }
 }
@@ -1985,17 +1889,12 @@ class _PathOverlayPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (points.length < 2) return;
     final center = Offset(size.width / 2, size.height / 2);
-    final paint = Paint()
-      ..color = Colors.amberAccent.withOpacity(0.85)
-      ..strokeWidth = 2.0
-      ..style = PaintingStyle.stroke;
-
+    final paint = Paint()..color = Colors.amberAccent.withOpacity(0.85)..strokeWidth = 2.0..style = PaintingStyle.stroke;
     final path = Path()..moveTo(center.dx + points.first.dx, center.dy + points.first.dy);
     for (int i = 1; i < points.length; i++) {
       path.lineTo(center.dx + points[i].dx, center.dy + points[i].dy);
     }
     canvas.drawPath(path, paint);
-
     final dotPaint = Paint()..color = Colors.redAccent;
     for (final p in points) {
       canvas.drawCircle(center + p, 4, dotPaint);
