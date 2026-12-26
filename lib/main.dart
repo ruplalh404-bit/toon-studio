@@ -600,5 +600,5 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
         ],
       ),
     );
-  }
+  },
 }
