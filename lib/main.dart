@@ -1774,7 +1774,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
                           ),
                         if (_showPathOverlay && c.effectivePathMode == PathMoveMode.waypoints && c.pathPoints.length >= 2)
                           IgnorePointer(child: CustomPaint(size: Size.infinite, painter: _PathOverlayPainter(c.pathPoints))),
-                        Positioned(
+                      if (!_rendering)  Positioned(
                           left: 8,
                           top: 6,
                           child: Text(
