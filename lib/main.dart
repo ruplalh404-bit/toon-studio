@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart';
+
 enum AppCategoryFolder {
   animations('Animations'),
   cutoutPuppet('Characters/Cutout_Puppet'),
@@ -15,6 +17,27 @@ enum AppCategoryFolder {
 enum RigPose5 { front, threeQuarterFront, side, back, threeQuarterBack }
 
 enum PreviewQuality { low, medium, high, ultra }
+
+const List<String> kPuppetParts = [
+  'hairBack',
+  'head',
+  'hairFront',
+  'beard',
+  'eyes',
+  'eyesClosed',
+  'mouth',
+  'propMouth',
+  'body',
+  'armL',
+  'palmL',
+  'armR',
+  'palmR',
+  'legL',
+  'legR',
+  'vehicle',
+  'propL',
+  'propR',
+];
 
 class PartTransform {
   double dx;
@@ -42,107 +65,6 @@ class PartTransform {
         visible: visible,
       );
 }
-const List<String> kPuppetParts = [
-  'hairBack',
-  'head',
-  'hairFront',
-  'beard',
-  'eyes',
-  'eyesClosed',
-  'mouth',
-  'propMouth',
-  'body',
-  'armL',
-  'palmL',
-  'armR',
-  'palmR',
-  'legL',
-  'legR',
-  'vehicle',
-  'propL',
-  'propR',
-];
-import 'package:flutter/material.dart';
-
-class ToonStudioLogo extends StatelessWidget {
-  final double size;
-  const ToonStudioLogo({super.key, this.size = 72});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(size * 0.24),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF6D4AFF), Color(0xFF231942)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.35),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: CustomPaint(painter: _LogoPainter()),
-    );
-  }
-}
-
-class _LogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-
-    final framePaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.06;
-
-    final rect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(w * 0.18, h * 0.24, w * 0.64, h * 0.52),
-      Radius.circular(w * 0.1),
-    );
-    canvas.drawRRect(rect, framePaint);
-
-    final jointPaint = Paint()..color = const Color(0xFFFFD166);
-    canvas.drawCircle(Offset(w * 0.5, h * 0.38), w * 0.07, jointPaint);
-    canvas.drawLine(
-      Offset(w * 0.5, h * 0.45),
-      Offset(w * 0.5, h * 0.63),
-      Paint()
-        ..color = const Color(0xFFFFD166)
-        ..strokeWidth = w * 0.055
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-import 'dart:io';
-import 'package:path_provider/path_provider.dart';
-import '../models/toon_models.dart';
-
-class FolderManager {
-  static Future<Directory> getRootBackupDir() async {
-    final dir = await getApplicationDocumentsDirectory();
-    final root = Directory('${dir.path}/ToonStudio_Workspace');
-    if (!await root.exists()) await root.create(recursive: true);
-
-    for (final folder in AppCategoryFolder.values) {
-      final sub = Directory('${root.path}/${folder.path}');
-      if (!await sub.exists()) await sub.create(recursive: true);
-    }
-    return root;
-  }
-}
-import 'package:flutter/material.dart';
 
 class CustomKeyframe {
   final double timeSec;
@@ -173,117 +95,143 @@ class CustomAnimationClip {
     this.keyframes = const [],
   });
 }
+import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import '../models/toon_models.dart';
+import 'package:flutter/rendering.dart';
+import 'package:path_provider/path_provider.dart';
+import 'toon_models_and_parts.dart';
 
-class TransportBar extends StatelessWidget {
-  final bool isPlaying;
-  final VoidCallback onPrev, onPlay, onPause, onStop, onNext;
-  final PreviewQuality quality;
-  final ValueChanged<PreviewQuality> onQualityChanged;
+class ToonStorageService {
+  static Future<Directory> getRootDir() async {
+    final base = await getApplicationDocumentsDirectory();
+    final root = Directory('${base.path}/ToonStudio_Workspace');
+    if (!await root.exists()) {
+      await root.create(recursive: true);
+    }
+    for (final folder in AppCategoryFolder.values) {
+      final sub = Directory('${root.path}/${folder.path}');
+      if (!await sub.exists()) {
+        await sub.create(recursive: true);
+      }
+    }
+    return root;
+  }
 
-  const TransportBar({
-    super.key,
-    required this.isPlaying,
-    required this.onPrev,
-    required this.onPlay,
-    required this.onPause,
-    required this.onStop,
-    required this.onNext,
-    required this.quality,
-    required this.onQualityChanged,
-  });
+  static Future<File?> exportFlatPng({
+    required GlobalKey boundaryKey,
+    required String characterName,
+    required RigPose5 pose,
+    double pixelRatio = 3.0,
+  }) async {
+    final ctx = boundaryKey.currentContext;
+    if (ctx == null) return null;
 
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Row(
-          children: [
-            IconButton(onPressed: onPrev, icon: const Icon(Icons.skip_previous)),
-            IconButton(
-              onPressed: isPlaying ? onPause : onPlay,
-              icon: Icon(isPlaying ? Icons.pause : Icons.play_arrow),
-            ),
-            IconButton(onPressed: onStop, icon: const Icon(Icons.stop)),
-            IconButton(onPressed: onNext, icon: const Icon(Icons.skip_next)),
-          ],
-        ),
-        DropdownButton<PreviewQuality>(
-          value: quality,
-          onChanged: (v) => v != null ? onQualityChanged(v) : null,
-          items: PreviewQuality.values
-              .map((q) => DropdownMenuItem(value: q, child: Text(q.name.toUpperCase())))
-              .toList(),
-        ),
-      ],
+    final obj = ctx.findRenderObject();
+    if (obj is! RenderRepaintBoundary) return null;
+
+    final ui.Image img = await obj.toImage(pixelRatio: pixelRatio);
+    final data = await img.toByteData(format: ui.ImageByteFormat.png);
+    if (data == null) return null;
+
+    final root = await getRootDir();
+    final outDir = Directory(
+      '${root.path}/${AppCategoryFolder.savedHumans.path}',
     );
+    if (!await outDir.exists()) {
+      await outDir.create(recursive: true);
+    }
+
+    final safeName = characterName.trim().isEmpty
+        ? 'character'
+        : characterName.trim().replaceAll(RegExp(r'[^\w\-]+'), '_');
+    final file = File(
+      '${outDir.path}/${safeName}_${pose.name}_${DateTime.now().millisecondsSinceEpoch}.png',
+    );
+    await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
+    return file;
   }
 }
 import 'package:flutter/material.dart';
 
-class AdjustToolbar extends StatelessWidget {
-  final VoidCallback onAutoMatch, onScale, onStretch, onReset, onCancel, onReply, onApply;
-
-  const AdjustToolbar({
-    super.key,
-    required this.onAutoMatch,
-    required this.onScale,
-    required this.onStretch,
-    required this.onReset,
-    required this.onCancel,
-    required this.onReply,
-    required this.onApply,
-  });
+class ToonStudioLogo extends StatelessWidget {
+  final double size;
+  const ToonStudioLogo({super.key, this.size = 40});
 
   @override
   Widget build(BuildContext context) {
-    final items = [
-      ('Auto Match', onAutoMatch),
-      ('Scale', onScale),
-      ('Stretch', onStretch),
-      ('Reset', onReset),
-      ('Reply', onReply),
-      ('Cancel', onCancel),
-      ('Apply', onApply),
-    ];
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: items
-            .map((e) => Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: ActionChip(label: Text(e.$1), onPressed: e.$2),
-                ))
-            .toList(),
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(size * 0.24),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF6D4AFF), Color(0xFF231942)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
       ),
+      child: CustomPaint(painter: _ToonLogoPainter()),
     );
   }
+}
+
+class _ToonLogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final framePaint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.06;
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.18, h * 0.24, w * 0.64, h * 0.52),
+        Radius.circular(w * 0.1),
+      ),
+      framePaint,
+    );
+
+    final jointPaint = Paint()..color = const Color(0xFFFFD166);
+    canvas.drawCircle(Offset(w * 0.5, h * 0.38), w * 0.07, jointPaint);
+    canvas.drawLine(
+      Offset(w * 0.5, h * 0.45),
+      Offset(w * 0.5, h * 0.63),
+      Paint()
+        ..color = const Color(0xFFFFD166)
+        ..strokeWidth = w * 0.055
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 import 'dart:io';
 import 'package:flutter/material.dart';
-import '../data/puppet_parts.dart';
-import '../models/toon_models.dart';
+import 'toon_models_and_parts.dart';
 
-class RigCanvas extends StatelessWidget {
+class ToonRigCanvas extends StatelessWidget {
   final GlobalKey boundaryKey;
   final RigPose5 activePose;
   final Map<String, File?> partFiles;
   final Map<String, PartTransform> transforms;
   final String selectedPart;
-  final bool hideSelectionBorder;
+  final bool hideBorder;
   final ValueChanged<String> onSelectPart;
   final void Function(String part, Offset delta) onDragPart;
 
-  const RigCanvas({
+  const ToonRigCanvas({
     super.key,
     required this.boundaryKey,
     required this.activePose,
     required this.partFiles,
     required this.transforms,
     required this.selectedPart,
-    this.hideSelectionBorder = false,
+    this.hideBorder = false,
     required this.onSelectPart,
     required this.onDragPart,
   });
@@ -301,7 +249,7 @@ class RigCanvas extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              for (final part in kPuppetParts) _buildPartLayer(part),
+              for (final part in kPuppetParts) _layer(part),
             ],
           ),
         ),
@@ -309,29 +257,29 @@ class RigCanvas extends StatelessWidget {
     );
   }
 
-  Widget _buildPartLayer(String part) {
+  Widget _layer(String part) {
     final t = transforms[part] ?? PartTransform();
     if (!t.visible) return const SizedBox.shrink();
 
     final file = partFiles[part];
-    final isSelected = part == selectedPart && !hideSelectionBorder;
+    final isSelected = part == selectedPart && !hideBorder;
 
-    final Widget content = file != null && file.existsSync()
+    final Widget child = (file != null && file.existsSync())
         ? Image.file(
             file,
             key: ValueKey('${part}_${file.path}'),
             fit: BoxFit.contain,
             gaplessPlayback: true,
-            errorBuilder: (_, __, ___) => _fallbackBox(part, isSelected),
+            errorBuilder: (_, __, ___) => _placeholder(part, isSelected),
           )
-        : _fallbackBox(part, isSelected);
+        : _placeholder(part, isSelected);
 
     return Positioned.fill(
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: () => onSelectPart(part),
         onPanStart: (_) => onSelectPart(part),
-        onPanUpdate: (details) => onDragPart(part, details.delta),
+        onPanUpdate: (d) => onDragPart(part, d.delta),
         child: Center(
           child: Transform.translate(
             offset: Offset(t.dx, t.dy),
@@ -350,7 +298,7 @@ class RigCanvas extends StatelessWidget {
                           ),
                         )
                       : null,
-                  child: content,
+                  child: child,
                 ),
               ),
             ),
@@ -360,7 +308,7 @@ class RigCanvas extends StatelessWidget {
     );
   }
 
-  Widget _fallbackBox(String part, bool isSelected) {
+  Widget _placeholder(String part, bool isSelected) {
     if (!isSelected) return const SizedBox.shrink();
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -376,73 +324,139 @@ class RigCanvas extends StatelessWidget {
     );
   }
 }
-import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
-import '../models/toon_models.dart';
-import 'folder_manager.dart';
+import 'toon_models_and_parts.dart';
 
-class RigExporter {
-  static Future<File?> exportFlatPng({
-    required GlobalKey boundaryKey,
-    required String characterName,
-    required RigPose5 pose,
-    double pixelRatio = 3.0,
-  }) async {
-    final context = boundaryKey.currentContext;
-    if (context == null) return null;
+class ToonTransportBar extends StatelessWidget {
+  final bool isPlaying;
+  final RigPose5 pose;
+  final PreviewQuality quality;
+  final VoidCallback onPrev, onPlay, onPause, onStop, onNext;
+  final ValueChanged<PreviewQuality> onQualityChanged;
 
-    final renderObject = context.findRenderObject();
-    if (renderObject is! RenderRepaintBoundary) return null;
+  const ToonTransportBar({
+    super.key,
+    required this.isPlaying,
+    required this.pose,
+    required this.quality,
+    required this.onPrev,
+    required this.onPlay,
+    required this.onPause,
+    required this.onStop,
+    required this.onNext,
+    required this.onQualityChanged,
+  });
 
-    final ui.Image image = await renderObject.toImage(pixelRatio: pixelRatio);
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    if (byteData == null) return null;
-
-    final root = await FolderManager.getRootBackupDir();
-    final targetDir = Directory(
-      '${root.path}/${AppCategoryFolder.savedHumans.path}',
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        IconButton(onPressed: onPrev, icon: const Icon(Icons.skip_previous)),
+        IconButton(
+          onPressed: isPlaying ? onPause : onPlay,
+          icon: Icon(isPlaying ? Icons.pause : Icons.play_arrow),
+        ),
+        IconButton(onPressed: onStop, icon: const Icon(Icons.stop)),
+        IconButton(onPressed: onNext, icon: const Icon(Icons.skip_next)),
+        const SizedBox(width: 4),
+        Text(pose.name, style: const TextStyle(fontSize: 12)),
+        const Spacer(),
+        DropdownButton<PreviewQuality>(
+          value: quality,
+          onChanged: (v) => v != null ? onQualityChanged(v) : null,
+          items: PreviewQuality.values
+              .map((q) => DropdownMenuItem(value: q, child: Text(q.name.toUpperCase())))
+              .toList(),
+        ),
+      ],
     );
-    if (!await targetDir.exists()) {
-      await targetDir.create(recursive: true);
-    }
+  }
+}
 
-    final safeName = characterName.trim().isEmpty
-        ? 'character'
-        : characterName.trim().replaceAll(RegExp(r'[^\w\-]+'), '_');
-    final stamp = DateTime.now().millisecondsSinceEpoch;
-    final outFile = File('${targetDir.path}/${safeName}_${pose.name}_$stamp.png');
+class ToonAdjustToolbar extends StatelessWidget {
+  final VoidCallback onAutoMatch, onScale, onStretch, onReset, onReply, onCancel, onApply;
 
-    await outFile.writeAsBytes(byteData.buffer.asUint8List(), flush: true);
-    return outFile;
+  const ToonAdjustToolbar({
+    super.key,
+    required this.onAutoMatch,
+    required this.onScale,
+    required this.onStretch,
+    required this.onReset,
+    required this.onReply,
+    required this.onCancel,
+    required this.onApply,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final actions = [
+      ('Auto Match', onAutoMatch),
+      ('Scale', onScale),
+      ('Stretch', onStretch),
+      ('Reset', onReset),
+      ('Reply', onReply),
+      ('Cancel', onCancel),
+      ('Apply', onApply),
+    ];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: actions
+            .map((a) => Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: ActionChip(label: Text(a.$1), onPressed: a.$2),
+                ))
+            .toList(),
+      ),
+    );
   }
 }
 import 'dart:io';
 import 'package:flutter/material.dart';
-import '../data/puppet_parts.dart';
-import '../models/toon_models.dart';
-import '../services/folder_manager.dart';
-import '../services/rig_exporter.dart';
-import '../widgets/adjust_toolbar.dart';
-import '../widgets/rig_canvas.dart';
-import '../widgets/toon_logo.dart';
-import '../widgets/transport_bar.dart';
+import 'toon_logo_widget.dart';
+import 'toon_models_and_parts.dart';
+import 'toon_rig_canvas.dart';
+import 'toon_storage_service.dart';
+import 'toon_toolbars.dart';
 
-class StudioHomeScreen extends StatefulWidget {
-  const StudioHomeScreen({super.key});
-
-  @override
-  State<StudioHomeScreen> createState() => _StudioHomeScreenState();
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const ToonStudioApp());
 }
 
-class _StudioHomeScreenState extends State<StudioHomeScreen> {
+class ToonStudioApp extends StatelessWidget {
+  const ToonStudioApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'Toon Studio',
+      theme: ThemeData.dark().copyWith(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF6D4AFF),
+          brightness: Brightness.dark,
+        ),
+      ),
+      home: const ToonStudioHome(),
+    );
+  }
+}
+
+class ToonStudioHome extends StatefulWidget {
+  const ToonStudioHome({super.key});
+
+  @override
+  State<ToonStudioHome> createState() => _ToonStudioHomeState();
+}
+
+class _ToonStudioHomeState extends State<ToonStudioHome> {
   final GlobalKey _canvasKey = GlobalKey();
   RigPose5 _pose = RigPose5.front;
   PreviewQuality _quality = PreviewQuality.high;
   bool _playing = false;
-  bool _autoCloseMenus = true;
-  bool _hideBorderForExport = false;
+  bool _autoClose = true;
+  bool _hideBorder = false;
   String? _openDock;
   String _selectedPart = 'head';
 
@@ -454,21 +468,30 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
     for (final p in kPuppetParts) p: PartTransform(),
   };
 
+  final Map<String, PartTransform> _backupTransforms = {
+    for (final p in kPuppetParts) p: PartTransform(),
+  };
+
+  final List<CustomAnimationClip> _clips = [
+    const CustomAnimationClip(name: 'Walk Loop'),
+    const CustomAnimationClip(name: 'Talk Lip-Sync'),
+    const CustomAnimationClip(name: 'Path Move'),
+  ];
+
   @override
   void initState() {
     super.initState();
-    FolderManager.getRootBackupDir();
+    ToonStorageService.getRootDir();
   }
 
-  void _resetSelected() {
-    setState(() => _transforms[_selectedPart] = PartTransform());
-  }
+  PartTransform get _current =>
+      _transforms.putIfAbsent(_selectedPart, () => PartTransform());
 
-  Future<void> _exportCharacter() async {
-    setState(() => _hideBorderForExport = true);
+  Future<void> _exportPng() async {
+    setState(() => _hideBorder = true);
     await Future.delayed(const Duration(milliseconds: 50));
 
-    final saved = await RigExporter.exportFlatPng(
+    final file = await ToonStorageService.exportFlatPng(
       boundaryKey: _canvasKey,
       characterName: 'Hero_1',
       pose: _pose,
@@ -476,13 +499,12 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
     );
 
     if (!mounted) return;
-    setState(() => _hideBorderForExport = false);
-
+    setState(() => _hideBorder = false);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          saved != null
-              ? 'Saved: ${saved.path.split('/').last}'
+          file != null
+              ? 'Saved: ${file.path.split('/').last}'
               : 'Export failed',
         ),
       ),
@@ -491,73 +513,83 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final current = _transforms[_selectedPart]!;
     return Scaffold(
       appBar: AppBar(
-        leading: const Padding(padding: EdgeInsets.all(6), child: ToonStudioLogo(size: 36)),
+        leading: const Padding(
+          padding: EdgeInsets.all(6),
+          child: ToonStudioLogo(size: 36),
+        ),
         title: const Text('Toon Studio'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.save_alt),
-            onPressed: _exportCharacter,
-          ),
+          IconButton(icon: const Icon(Icons.save_alt), onPressed: _exportPng),
           IconButton(
             icon: const Icon(Icons.folder_copy),
-            onPressed: () => setState(() => _openDock = _openDock == 'folders' ? null : 'folders'),
+            onPressed: () =>
+                setState(() => _openDock = _openDock == 'folders' ? null : 'folders'),
           ),
         ],
       ),
       body: Column(
         children: [
-          TransportBar(
+          ToonTransportBar(
             isPlaying: _playing,
-            onPrev: () => setState(() => _pose = RigPose5.values[(_pose.index - 1).clamp(0, 4)]),
+            pose: _pose,
+            quality: _quality,
+            onPrev: () => setState(
+              () => _pose = RigPose5.values[(_pose.index - 1).clamp(0, 4)],
+            ),
             onPlay: () => setState(() => _playing = true),
             onPause: () => setState(() => _playing = false),
             onStop: () => setState(() => _playing = false),
-            onNext: () => setState(() => _pose = RigPose5.values[(_pose.index + 1).clamp(0, 4)]),
-            quality: _quality,
+            onNext: () => setState(
+              () => _pose = RigPose5.values[(_pose.index + 1).clamp(0, 4)],
+            ),
             onQualityChanged: (q) => setState(() => _quality = q),
           ),
           Expanded(
             flex: 5,
-            child: RigCanvas(
+            child: ToonRigCanvas(
               boundaryKey: _canvasKey,
               activePose: _pose,
               partFiles: _partFiles,
               transforms: _transforms,
               selectedPart: _selectedPart,
-              hideSelectionBorder: _hideBorderForExport,
+              hideBorder: _hideBorder,
               onSelectPart: (p) => setState(() => _selectedPart = p),
               onDragPart: (part, delta) {
                 setState(() {
-                  final t = _transforms[part]!;
+                  final t = _transforms.putIfAbsent(part, () => PartTransform());
                   t.dx += delta.dx;
                   t.dy += delta.dy;
                 });
               },
             ),
           ),
-          AdjustToolbar(
+          ToonAdjustToolbar(
             onAutoMatch: () => setState(() {
-              current.scaleX = 1.0;
-              current.scaleY = 1.0;
+              _current.scaleX = 1.0;
+              _current.scaleY = 1.0;
+              _current.rotation = 0.0;
             }),
             onScale: () => setState(() {
-              current.scaleX *= 1.1;
-              current.scaleY *= 1.1;
+              _current.scaleX *= 1.1;
+              _current.scaleY *= 1.1;
             }),
-            onStretch: () => setState(() => current.scaleY *= 1.15),
-            onReset: _resetSelected,
-            onReply: _resetSelected,
+            onStretch: () => setState(() => _current.scaleY *= 1.15),
+            onReset: () => setState(() => _transforms[_selectedPart] = PartTransform()),
+            onReply: () => setState(() {
+              _transforms[_selectedPart] =
+                  (_backupTransforms[_selectedPart] ?? PartTransform()).copy();
+            }),
             onCancel: () => setState(() => _openDock = null),
             onApply: () {
-              if (_autoCloseMenus) setState(() => _openDock = null);
+              _backupTransforms[_selectedPart] = _current.copy();
+              if (_autoClose) setState(() => _openDock = null);
             },
           ),
           if (_openDock == 'folders')
             SizedBox(
-              height: 110,
+              height: 115,
               child: ListView(
                 children: AppCategoryFolder.values
                     .map((f) => ListTile(dense: true, title: Text(f.path)))
@@ -566,7 +598,7 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
             ),
           if (_openDock == 'parts')
             SizedBox(
-              height: 90,
+              height: 85,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 children: kPuppetParts
@@ -577,8 +609,29 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
                             selected: _selectedPart == p,
                             onSelected: (_) => setState(() {
                               _selectedPart = p;
-                              if (_autoCloseMenus) _openDock = null;
+                              if (_autoClose) _openDock = null;
                             }),
+                          ),
+                        ))
+                    .toList(),
+              ),
+            ),
+          if (_openDock == 'anims')
+            SizedBox(
+              height: 85,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: _clips
+                    .map((c) => Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: ActionChip(
+                            label: Text(c.name),
+                            onPressed: () {
+                              setState(() {
+                                _playing = true;
+                                if (_autoClose) _openDock = null;
+                              });
+                            },
                           ),
                         ))
                     .toList(),
@@ -588,11 +641,24 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                TextButton(onPressed: () => setState(() => _openDock = 'parts'), child: const Text('Parts')),
-                TextButton(onPressed: () => setState(() => _openDock = 'folders'), child: const Text('Folders')),
                 TextButton(
-                  onPressed: () => setState(() => _autoCloseMenus = !_autoCloseMenus),
-                  child: Text(_autoCloseMenus ? 'Auto-Close: ON' : 'Auto-Close: OFF'),
+                  onPressed: () =>
+                      setState(() => _openDock = _openDock == 'parts' ? null : 'parts'),
+                  child: const Text('Parts'),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      setState(() => _openDock = _openDock == 'anims' ? null : 'anims'),
+                  child: const Text('Animations'),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      setState(() => _openDock = _openDock == 'folders' ? null : 'folders'),
+                  child: const Text('Folders'),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _autoClose = !_autoClose),
+                  child: Text(_autoClose ? 'Auto-Close: ON' : 'Auto-Close: OFF'),
                 ),
               ],
             ),
@@ -600,5 +666,6 @@ class _StudioHomeScreenState extends State<StudioHomeScreen> {
         ],
       ),
     );
-  },
+  }
 }
+
