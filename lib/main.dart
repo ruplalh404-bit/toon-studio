@@ -1,18 +1,10 @@
 import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
-import 'package:path_provider/path_provider.dart';
-
-void main() {
-  WidgetsFlutterBinding.ensureInitialized();
-  runApp(const ToonStudioApp());
-}
 
 enum AppCategoryFolder {
   animations('Animations'),
-  cutoutPuppet('Characters/Cutout_Puppet'),
-  cartoon2D('Characters/Cartoon_2D'),
+  cutoutPuppet('Cutout_Puppet'),
+  cartoon2D('Cartoon_2D'),
   human('Human'),
   savedHumans('Saved_Rendered_Humans'),
   vehicles('Vehicles'),
@@ -23,11 +15,32 @@ enum AppCategoryFolder {
   const AppCategoryFolder(this.path);
 }
 
-enum RigPose5 { front, threeQuarterFront, side, back, threeQuarterBack }
+enum RigPose5 { front, threeQuarterFront, side, threeQuarterBack, back }
 
-enum PreviewQuality { low, medium, high, ultra }
+enum GenderType { male, female, animal, bird }
 
-const List<String> kPuppetParts = [
+enum PathMoveMode {
+  none,
+  horizontal,
+  vertical,
+  up,
+  down,
+  diagonal,
+  circle,
+  waypoints,
+}
+
+enum LayerKind {
+  bg,
+  characters,
+  objects,
+  loopers,
+  overlays,
+  vfx,
+  transitions,
+}
+
+const List<String> kRigParts18 = [
   'hairBack',
   'head',
   'hairFront',
@@ -48,264 +61,599 @@ const List<String> kPuppetParts = [
   'propR',
 ];
 
-class PartTransform {
-  double dx;
-  double dy;
+const List<String> kEmotions8 = [
+  'Neutral',
+  'Happy',
+  'Sad',
+  'Angry',
+  'Scared',
+  'Surprised',
+  'Laugh',
+  'Thinking',
+];
+
+const List<String> kActionLibrary = [
+  'idle',
+  'walk',
+  'eat',
+  'drinkTea',
+  'phoneCall',
+  'digHoe',
+  'cutGrass',
+  'drawWell',
+  'carryBasket',
+  'pushCart',
+  'sleep',
+  'oxCart',
+  'cycle',
+  'bikeRide',
+  'carDrive',
+];
+
+class PartState {
+  File? png;
+  bool visible;
+  double x;
+  double y;
   double scaleX;
   double scaleY;
   double rotation;
-  bool visible;
+  double blur;
 
-  PartTransform({
-    this.dx = 0,
-    this.dy = 0,
+  PartState({
+    this.png,
+    this.visible = true,
+    this.x = 0,
+    this.y = 0,
     this.scaleX = 1,
     this.scaleY = 1,
     this.rotation = 0,
-    this.visible = true,
+    this.blur = 0,
   });
 
-  PartTransform copy() => PartTransform(
-        dx: dx,
-        dy: dy,
+  PartState copy() => PartState(
+        png: png,
+        visible: visible,
+        x: x,
+        y: y,
         scaleX: scaleX,
         scaleY: scaleY,
         rotation: rotation,
+        blur: blur,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'png': png?.path,
+        'visible': visible,
+        'x': x,
+        'y': y,
+        'scaleX': scaleX,
+        'scaleY': scaleY,
+        'rotation': rotation,
+        'blur': blur,
+      };
+}
+
+class LayerItem {
+  final String id;
+  final String title;
+  final LayerKind kind;
+  bool visible;
+  double x;
+  double y;
+  double scale;
+  double blur;
+
+  LayerItem({
+    required this.id,
+    required this.title,
+    required this.kind,
+    this.visible = true,
+    this.x = 0,
+    this.y = 0,
+    this.scale = 1,
+    this.blur = 0,
+  });
+
+  LayerItem copy() => LayerItem(
+        id: id,
+        title: title,
+        kind: kind,
         visible: visible,
+        x: x,
+        y: y,
+        scale: scale,
+        blur: blur,
       );
 }
 
-class CustomAnimationClip {
-  final String name;
-  final double durationSec;
-  final Offset pathStart;
-  final Offset pathEnd;
+class TimelineClip {
+  final String id;
+  final String track; // BG, Char, Audio
+  String label;
+  double startSec;
+  double durationSec;
+  double volume;
 
-  const CustomAnimationClip({
-    required this.name,
-    this.durationSec = 2.0,
-    this.pathStart = Offset.zero,
-    this.pathEnd = const Offset(120, 0),
+  TimelineClip({
+    required this.id,
+    required this.track,
+    required this.label,
+    this.startSec = 0,
+    this.durationSec = 5,
+    this.volume = 1,
   });
+
+  TimelineClip copy() => TimelineClip(
+        id: id,
+        track: track,
+        label: label,
+        startSec: startSec,
+        durationSec: durationSec,
+        volume: volume,
+      );
 }
 
-class ToonStudioApp extends StatelessWidget {
-  const ToonStudioApp({super.key});
+class CharacterSlot {
+  String name;
+  GenderType gender;
+  RigPose5 pose;
+  bool flipLR;
+  bool beard;
+  bool lipSync;
+  bool autoBlink;
+  double blinkGapSec;
+  String emotion;
+  String activeAction;
+  PathMoveMode pathMode;
+  double circleRadius;
+  bool loopPath;
+  bool showPathGhost;
+  final List<Offset> waypoints;
+  double posX;
+  double posY;
+  double scale;
+  double rotation;
+  double opacity;
+  double blur;
+  double speed;
+  final Map<String, PartState> parts;
+  final Map<String, PartState> backupParts;
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Toon Studio',
-      theme: ThemeData.dark().copyWith(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF6D4AFF),
-          brightness: Brightness.dark,
-        ),
-      ),
-      home: const ToonStudioHome(),
-    );
-  }
+  CharacterSlot({
+    required this.name,
+    this.gender = GenderType.male,
+    this.pose = RigPose5.front,
+    this.flipLR = false,
+    this.beard = false,
+    this.lipSync = true,
+    this.autoBlink = true,
+    this.blinkGapSec = 3.2,
+    this.emotion = 'Neutral',
+    this.activeAction = 'idle',
+    this.pathMode = PathMoveMode.none,
+    this.circleRadius = 70,
+    this.loopPath = true,
+    this.showPathGhost = true,
+    List<Offset>? waypoints,
+    this.posX = 0,
+    this.posY = 0,
+    this.scale = 1,
+    this.rotation = 0,
+    this.opacity = 1,
+    this.blur = 0,
+    this.speed = 1,
+  })  : waypoints = waypoints ?? [const Offset(-60, 0), const Offset(60, 0)],
+        parts = {for (final p in kRigParts18) p: PartState()},
+        backupParts = {for (final p in kRigParts18) p: PartState()};
 }
 
-class ToonStudioLogo extends StatelessWidget {
-  final double size;
-  const ToonStudioLogo({super.key, this.size = 36});
+class UndoStack50 {
+  final int maxSteps = 50;
+  final List> _stack = [];
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(size * 0.24),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF6D4AFF), Color(0xFF231942)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: CustomPaint(painter: _ToonLogoPainter()),
-    );
-  }
-}
+  int get length => _stack.length;
 
-class _ToonLogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final framePaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.06;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(w * 0.18, h * 0.24, w * 0.64, h * 0.52),
-        Radius.circular(w * 0.1),
-      ),
-      framePaint,
-    );
-    final jointPaint = Paint()..color = const Color(0xFFFFD166);
-    canvas.drawCircle(Offset(w * 0.5, h * 0.38), w * 0.07, jointPaint);
-    canvas.drawLine(
-      Offset(w * 0.5, h * 0.45),
-      Offset(w * 0.5, h * 0.63),
-      Paint()
-        ..color = const Color(0xFFFFD166)
-        ..strokeWidth = w * 0.055
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-class ToonStudioHome extends StatefulWidget {
-  const ToonStudioHome({super.key});
-
-  @override
-  State<ToonStudioHome> createState() => _ToonStudioHomeState();
-}
-
-class _ToonStudioHomeState extends State<ToonStudioHome> {
-  final GlobalKey _canvasKey = GlobalKey();
-  RigPose5 _pose = RigPose5.front;
-  PreviewQuality _quality = PreviewQuality.high;
-  bool _playing = false;
-  bool _autoClose = true;
-  bool _hideBorder = false;
-  bool _chromaKey = false;
-  double _cameraZoom = 1.0;
-  double _blurAmount = 0.0;
-  String _sceneBgName = 'Scene 1 BG';
-  final String _characterName = 'Hero 1';
-  String _audioTrack = 'None';
-  String? _openDock;
-  String _selectedPart = 'head';
-
-  final Map<String, File?> _partFiles = {for (final p in kPuppetParts) p: null};
-  final Map<String, PartTransform> _transforms = {
-    for (final p in kPuppetParts) p: PartTransform(),
-  };
-  final Map<String, PartTransform> _backupTransforms = {
-    for (final p in kPuppetParts) p: PartTransform(),
-  };
-  final List<CustomAnimationClip> _clips = [
-    const CustomAnimationClip(name: 'Walk Loop'),
-    const CustomAnimationClip(name: 'Talk Lip-Sync'),
-    const CustomAnimationClip(name: 'Path Move'),
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    _getRootDir();
+  void push(Map<String, dynamic> snapshot) {
+    _stack.add(snapshot);
+    if (_stack.length > maxSteps) _stack.removeAt(0);
   }
 
-  Future<Directory> _getRootDir() async {
+  Map<String, dynamic>? pop() {
+    if (_stack.isEmpty) return null;
+    return _stack.removeLast();
+  }
+}
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:path_provider/path_provider.dart';
+import 'toon_core.dart';
+
+class ToonStorageIO {
+  static Future<Directory> rootDir() async {
     final base = await getApplicationDocumentsDirectory();
     final root = Directory('${base.path}/ToonStudio_Workspace');
     if (!await root.exists()) await root.create(recursive: true);
-    for (final folder in AppCategoryFolder.values) {
-      final sub = Directory('${root.path}/${folder.path}');
-      if (!await sub.exists()) await sub.create(recursive: true);
+    for (final f in AppCategoryFolder.values) {
+      final d = Directory('${root.path}/${f.path}');
+      if (!await d.exists()) await d.create(recursive: true);
     }
     return root;
   }
 
-  PartTransform get _current =>
-      _transforms.putIfAbsent(_selectedPart, () => PartTransform());
+  static Future<File> saveRigJson({
+    required String rigName,
+    required CharacterSlot slot,
+  }) async {
+    final root = await rootDir();
+    final dir = Directory('${root.path}/${AppCategoryFolder.animations.path}');
+    final safe = rigName.trim().isEmpty
+        ? 'rig_backup'
+        : rigName.trim().replaceAll(RegExp(r'[^\w\-]+'), '_');
+    final file = File('${dir.path}/$safe.json');
+    final payload = {
+      'name': slot.name,
+      'gender': slot.gender.name,
+      'pose': slot.pose.name,
+      'emotion': slot.emotion,
+      'action': slot.activeAction,
+      'pathMode': slot.pathMode.name,
+      'parts': {for (final e in slot.parts.entries) e.key: e.value.toJson()},
+    };
+    return file.writeAsString(jsonEncode(payload), flush: true);
+  }
+
+  static Future<File?> exportPngSnapshot({
+    required GlobalKey boundaryKey,
+    required String label,
+    double pixelRatio = 3.0,
+  }) async {
+    final ctx = boundaryKey.currentContext;
+    if (ctx == null) return null;
+    final ro = ctx.findRenderObject();
+    if (ro is! RenderRepaintBoundary) return null;
+    final ui.Image img = await ro.toImage(pixelRatio: pixelRatio);
+    final bd = await img.toByteData(format: ui.ImageByteFormat.png);
+    if (bd == null) return null;
+    final root = await rootDir();
+    final out = Directory('${root.path}/${AppCategoryFolder.savedHumans.path}');
+    if (!await out.exists()) await out.create(recursive: true);
+    final file = File(
+      '${out.path}/${label}_${DateTime.now().millisecondsSinceEpoch}.png',
+    );
+    await file.writeAsBytes(bd.buffer.asUint8List(), flush: true);
+    return file;
+  }
+}
+import 'package:flutter/material.dart';
+import 'toon_core.dart';
+
+class ToonStudioDockPanel extends StatelessWidget {
+  final String activeTab;
+  final CharacterSlot slot;
+  final String selectedPart;
+  final List<LayerItem> layers;
+  final List<TimelineClip> clips;
+  final double camZoom, camX, camY, bgScale, bgBlur, bgX, bgY, frameSec;
+  final bool greenBg;
+  final String exportDuration;
+  final ValueChanged<String> onSelectPart;
+  final VoidCallback onAttachPartPng, onTestBlink, onAddWaypoint, onResetPath;
+  final VoidCallback onMoveLayerUp, onMoveLayerDown, onUndo, onSaveRig, onSaveNamedRig, onLoadRigJson;
+  final VoidCallback onExportPng, onExportMp4, onAddClip, onSplitClip, onDeleteClip;
+  final ValueChanged<double> onCamZoom, onCamX, onCamY, onBgScale, onBgBlur, onBgX, onBgY, onScrub;
+  final ValueChanged<bool> onGreenBg;
+  final ValueChanged<String> onExportDuration;
+  final VoidCallback onClose;
+
+  const ToonStudioDockPanel({
+    super.key,
+    required this.activeTab,
+    required this.slot,
+    required this.selectedPart,
+    required this.layers,
+    required this.clips,
+    required this.camZoom,
+    required this.camX,
+    required this.camY,
+    required this.bgScale,
+    required this.bgBlur,
+    required this.bgX,
+    required this.bgY,
+    required this.frameSec,
+    required this.greenBg,
+    required this.exportDuration,
+    required this.onSelectPart,
+    required this.onAttachPartPng,
+    required this.onTestBlink,
+    required this.onAddWaypoint,
+    required this.onResetPath,
+    required this.onMoveLayerUp,
+    required this.onMoveLayerDown,
+    required this.onUndo,
+    required this.onSaveRig,
+    required this.onSaveNamedRig,
+    required this.onLoadRigJson,
+    required this.onExportPng,
+    required this.onExportMp4,
+    required this.onAddClip,
+    required this.onSplitClip,
+    required this.onDeleteClip,
+    required this.onCamZoom,
+    required this.onCamX,
+    required this.onCamY,
+    required this.onBgScale,
+    required this.onBgBlur,
+    required this.onBgX,
+    required this.onBgY,
+    required this.onScrub,
+    required this.onGreenBg,
+    required this.onExportDuration,
+    required this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 195,
+      color: const Color(0xFF1B1924),
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Text(activeTab.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold)),
+              const Spacer(),
+              IconButton(icon: const Icon(Icons.close, size: 18), onPressed: onClose),
+            ],
+          ),
+          Expanded(child: _body()),
+        ],
+      ),
+    );
+  }
+
+  Widget _body() {
+    switch (activeTab) {
+      case 'parts':
+        final p = slot.parts[selectedPart]!;
+        return ListView(
+          children: [
+            Wrap(
+              spacing: 4,
+              children: kRigParts18
+                  .map((k) => ChoiceChip(
+                        label: Text(k, style: const TextStyle(fontSize: 10)),
+                        selected: k == selectedPart,
+                        onSelected: (_) => onSelectPart(k),
+                      ))
+                  .toList(),
+            ),
+            Row(
+              children: [
+                ActionChip(label: const Text('PNG Attach'), onPressed: onAttachPartPng),
+                const SizedBox(width: 6),
+                Text('Vis:${p.visible} X:${p.x.toInt()} Y:${p.y.toInt()}'),
+              ],
+            ),
+          ],
+        );
+      case 'characters':
+        return ListView(
+          children: [
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final g in GenderType.values)
+                  ChoiceChip(label: Text(g.name), selected: slot.gender == g, onSelected: (_) {}),
+                for (final pose in RigPose5.values)
+                  ChoiceChip(label: Text(pose.name), selected: slot.pose == pose, onSelected: (_) {}),
+              ],
+            ),
+            Wrap(
+              spacing: 6,
+              children: [
+                ActionChip(label: const Text('Test Blink'), onPressed: onTestBlink),
+                for (final m in ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8'])
+                  Chip(label: Text(m)),
+                for (final b in ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8'])
+                  Chip(label: Text(b)),
+              ],
+            ),
+          ],
+        );
+      case 'library':
+        return ListView(
+          children: [
+            Wrap(
+              spacing: 4,
+              children: PathMoveMode.values
+                  .map((m) => ChoiceChip(label: Text(m.name), selected: slot.pathMode == m, onSelected: (_) {}))
+                  .toList(),
+            ),
+            Row(
+              children: [
+                ActionChip(label: const Text('+ Waypoint'), onPressed: onAddWaypoint),
+                const SizedBox(width: 6),
+                ActionChip(label: const Text('Reset Path'), onPressed: onResetPath),
+              ],
+            ),
+            Wrap(
+              spacing: 4,
+              children: kActionLibrary
+                  .map((a) => ChoiceChip(label: Text(a), selected: slot.activeAction == a, onSelected: (_) {}))
+                  .toList(),
+            ),
+          ],
+        );
+      case 'layers':
+        return Column(
+          children: [
+            Row(
+              children: [
+                IconButton(icon: const Icon(Icons.arrow_upward), onPressed: onMoveLayerUp),
+                IconButton(icon: const Icon(Icons.arrow_downward), onPressed: onMoveLayerDown),
+                const Text('▲/▼ Z-Order (BG, Gate, Rain, Vignette, Fade)'),
+              ],
+            ),
+            Expanded(
+              child: ListView(
+                children: layers
+                    .map((l) => ListTile(dense: true, title: Text('${l.title} (${l.kind.name})')))
+                    .toList(),
+              ),
+            ),
+          ],
+        );
+      case 'scenes':
+        return ListView(
+          children: [
+            SwitchListTile(dense: true, title: const Text('Green BG'), value: greenBg, onChanged: onGreenBg),
+            _slider('Cam Zoom', camZoom, 0.5, 2.5, onCamZoom),
+            _slider('Cam X', camX, -200, 200, onCamX),
+            _slider('Cam Y', camY, -200, 200, onCamY),
+            _slider('BG Scale', bgScale, 0.5, 2.5, onBgScale),
+            _slider('BG Blur', bgBlur, 0, 12, onBgBlur),
+          ],
+        );
+      case 'audio':
+      case 'timeline':
+        return Column(
+          children: [
+            Slider(value: frameSec, min: 0, max: 1200, onChanged: onScrub),
+            Row(
+              children: [
+                ActionChip(label: const Text('Add Clip'), onPressed: onAddClip),
+                const SizedBox(width: 4),
+                ActionChip(label: const Text('Split'), onPressed: onSplitClip),
+                const SizedBox(width: 4),
+                ActionChip(label: const Text('Delete'), onPressed: onDeleteClip),
+              ],
+            ),
+            Expanded(
+              child: ListView(
+                children: clips.map((c) => Text('${c.track}: ${c.label} (${c.durationSec}s)')).toList(),
+              ),
+            ),
+          ],
+        );
+      default:
+        return Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            ActionChip(label: const Text('Undo (50)'), onPressed: onUndo),
+            ActionChip(label: const Text('Save Named Rig'), onPressed: onSaveNamedRig),
+            ActionChip(label: const Text('Save Rig'), onPressed: onSaveRig),
+            ActionChip(label: const Text('Load Rig (JSON)'), onPressed: onLoadRigJson),
+            ActionChip(label: const Text('PNG Snapshot'), onPressed: onExportPng),
+            for (final d in ['1m', '5m', '10m', '20m'])
+              ChoiceChip(
+                label: Text('MP4 $d'),
+                selected: exportDuration == d,
+                onSelected: (_) => onExportDuration(d),
+              ),
+            FilledButton(onPressed: onExportMp4, child: const Text('Export MP4')),
+          ],
+        );
+    }
+  }
+
+  Widget _slider(String label, double val, double min, double max, ValueChanged<double> cb) => Row(
+        children: [
+          SizedBox(width: 76, child: Text(label, style: const TextStyle(fontSize: 11))),
+          Expanded(child: Slider(value: val, min: min, max: max, onChanged: cb)),
+        ],
+      );
+}
+import 'package:flutter/material.dart';
+import 'toon_core.dart';
+import 'toon_docks_and_tabs.dart';
+import 'toon_storage_io.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const MyToonStudioApp());
+}
+
+class MyToonStudioApp extends StatelessWidget {
+  const MyToonStudioApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: 'My Toon Studio',
+        theme: ThemeData.dark(),
+        home: const MyToonStudioHome(),
+      );
+}
+
+class MyToonStudioHome extends StatefulWidget {
+  const MyToonStudioHome({super.key});
+  @override
+  State<MyToonStudioHome> createState() => _MyToonStudioHomeState();
+}
+
+class _MyToonStudioHomeState extends State<MyToonStudioHome> {
+  final GlobalKey _canvasKey = GlobalKey();
+  final UndoStack50 _undo = UndoStack50();
+  final List<CharacterSlot> _chars = [CharacterSlot(name: 'Hero 1')];
+  int _charIdx = 0;
+  String _selectedPart = 'head';
+  String? _openDock;
+  bool _autoClose = true;
+  bool _hideGuides = false;
+  bool _greenBg = false;
+  double _camZoom = 1, _camX = 0, _camY = 0, _bgScale = 1, _bgBlur = 0, _bgX = 0, _bgY = 0, _frameSec = 0;
+  String _exportDur = '1m';
+
+  final List<LayerItem> _layers = [
+    LayerItem(id: '1', title: 'BG', kind: LayerKind.bg),
+    LayerItem(id: '2', title: 'Characters', kind: LayerKind.characters),
+    LayerItem(id: '3', title: 'Gate / Tree', kind: LayerKind.objects),
+    LayerItem(id: '4', title: 'Birds', kind: LayerKind.loopers),
+    LayerItem(id: '5', title: 'Rain', kind: LayerKind.overlays),
+    LayerItem(id: '6', title: 'Vignette', kind: LayerKind.vfx),
+    LayerItem(id: '7', title: 'Fade', kind: LayerKind.transitions),
+  ];
+
+  final List<TimelineClip> _clips = [
+    TimelineClip(id: 'c1', track: 'BG', label: 'Village Scene', durationSec: 60),
+    TimelineClip(id: 'c2', track: 'Char', label: 'Walk / Talk', durationSec: 60),
+    TimelineClip(id: 'c3', track: 'Audio', label: 'Voice_01.mp3', durationSec: 60),
+  ];
+
+  CharacterSlot get _slot => _chars[_charIdx];
+  PartState get _part => _slot.parts[_selectedPart]!;
+
+  @override
+  void initState() {
+    super.initState();
+    ToonStorageIO.rootDir();
+  }
+
+  void _recordUndo() => _undo.push({'char': _charIdx, 'part': _selectedPart, 'x': _part.x, 'y': _part.y});
 
   Future<void> _exportPng() async {
-    setState(() => _hideBorder = true);
+    setState(() => _hideGuides = true);
     await Future.delayed(const Duration(milliseconds: 50));
-
-    final ctx = _canvasKey.currentContext;
-    File? savedFile;
-    if (ctx != null) {
-      final obj = ctx.findRenderObject();
-      if (obj is RenderRepaintBoundary) {
-        final ratio = _quality == PreviewQuality.ultra ? 4.0 : 2.5;
-        final ui.Image img = await obj.toImage(pixelRatio: ratio);
-        final data = await img.toByteData(format: ui.ImageByteFormat.png);
-        if (data != null) {
-          final root = await _getRootDir();
-          final outDir = Directory(
-            '${root.path}/${AppCategoryFolder.savedHumans.path}',
-          );
-          if (!await outDir.exists()) await outDir.create(recursive: true);
-          final safeName = _characterName.trim().replaceAll(RegExp(r'[^\w\-]+'), '_');
-          savedFile = File(
-            '${outDir.path}/${safeName}_${_pose.name}_${DateTime.now().millisecondsSinceEpoch}.png',
-          );
-          await savedFile.writeAsBytes(data.buffer.asUint8List(), flush: true);
-        }
-      }
-    }
-
+    final f = await ToonStorageIO.exportPngSnapshot(boundaryKey: _canvasKey, label: _slot.name);
     if (!mounted) return;
-    setState(() => _hideBorder = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          savedFile != null ? 'Saved: ${savedFile.path.split('/').last}' : 'Export failed',
-        ),
-      ),
-    );
+    setState(() => _hideGuides = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(f == null ? 'Export failed' : 'Saved: ${f.path.split('/').last}')));
   }
 
-  Future<void> _setPartPathDialog() async {
-    final ctrl = TextEditingController(text: _partFiles[_selectedPart]?.path ?? '');
-    final res = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('PNG Path: $_selectedPart'),
-        content: TextField(controller: ctrl),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, ''), child: const Text('Clear')),
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('Apply')),
-        ],
-      ),
-    );
-    if (res == null) return;
-    setState(() => _partFiles[_selectedPart] = res.isEmpty ? null : File(res));
-  }
-
-  void _addCustomClipDialog() {
-    final ctrl = TextEditingController(text: 'Custom Action');
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('New Custom Animation'),
-        content: TextField(controller: ctrl),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () {
-              final name = ctrl.text.trim();
-              if (name.isNotEmpty) setState(() => _clips.add(CustomAnimationClip(name: name)));
-              Navigator.pop(ctx);
-            },
-            child: const Text('Add'),
-          ),
-        ],
-      ),
-    );
-  }
-    @override
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        leading: const Padding(padding: EdgeInsets.all(6), child: ToonStudioLogo(size: 36)),
-        title: Text('Toon Studio • $_characterName'),
+        title: Text('My Toon Studio • ${_slot.name}'),
         actions: [
-          IconButton(icon: const Icon(Icons.save_alt), onPressed: _exportPng),
-          IconButton(
-            icon: const Icon(Icons.folder_copy),
-            onPressed: () => setState(() => _openDock = _openDock == 'folders' ? null : 'folders'),
-          ),
+          IconButton(icon: const Icon(Icons.undo), onPressed: () => setState(() => _undo.pop())),
+          IconButton(icon: const Icon(Icons.save), onPressed: () => ToonStorageIO.saveRigJson(rigName: _slot.name, slot: _slot)),
+          IconButton(icon: const Icon(Icons.image), onPressed: _exportPng),
         ],
       ),
       body: Column(
@@ -314,51 +662,44 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                IconButton(
-                  onPressed: () => setState(() => _pose = RigPose5.values[(_pose.index - 1).clamp(0, 4)]),
-                  icon: const Icon(Icons.skip_previous),
-                ),
-                IconButton(
-                  onPressed: () => setState(() => _playing = !_playing),
-                  icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
-                ),
-                IconButton(
-                  onPressed: () => setState(() => _playing = false),
-                  icon: const Icon(Icons.stop),
-                ),
-                IconButton(
-                  onPressed: () => setState(() => _pose = RigPose5.values[(_pose.index + 1).clamp(0, 4)]),
-                  icon: const Icon(Icons.skip_next),
-                ),
-                Text('${_pose.name} • ${_playing ? "PLAY" : "IDLE"}'),
-                const SizedBox(width: 12),
-                DropdownButton<PreviewQuality>(
-                  value: _quality,
-                  onChanged: (v) => v != null ? setState(() => _quality = v) : null,
-                  items: PreviewQuality.values
-                      .map((q) => DropdownMenuItem(value: q, child: Text(q.name.toUpperCase())))
-                      .toList(),
+                for (int i = 0; i < _chars.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: ChoiceChip(label: Text(_chars[i].name), selected: i == _charIdx, onSelected: (_) => setState(() => _charIdx = i)),
+                  ),
+                ActionChip(
+                  label: const Text('+ Char'),
+                  onPressed: () => setState(() {
+                    _chars.add(CharacterSlot(name: 'Hero ${_chars.length + 1}'));
+                    _charIdx = _chars.length - 1;
+                  }),
                 ),
               ],
             ),
           ),
           Expanded(
-            flex: 5,
             child: Container(
-              color: _chromaKey ? const Color(0xFF0B5D1E) : const Color(0xFF14131A),
-              alignment: Alignment.center,
-              child: Transform.scale(
-                scale: _cameraZoom,
-                child: ImageFiltered(
-                  imageFilter: ui.ImageFilter.blur(sigmaX: _blurAmount, sigmaY: _blurAmount),
-                  child: RepaintBoundary(
-                    key: _canvasKey,
-                    child: SizedBox(
-                      width: 360,
-                      height: 360,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [for (final part in kPuppetParts) _buildPartLayer(part)],
+              color: _greenBg ? const Color(0xFF0A6623) : const Color(0xFF121118),
+              child: RepaintBoundary(
+                key: _canvasKey,
+                child: Transform.translate(
+                  offset: Offset(_camX, _camY),
+                  child: Transform.scale(
+                    scale: _camZoom,
+                    child: Center(
+                      child: GestureDetector(
+                        onPanStart: (_) => _recordUndo(),
+                        onPanUpdate: (d) => setState(() {
+                          _part.x += d.delta.dx;
+                          _part.y += d.delta.dy;
+                        }),
+                        child: Container(
+                          width: 280,
+                          height: 280,
+                          decoration: _hideGuides ? null : BoxDecoration(border: Border.all(color: Colors.lightBlueAccent)),
+                          alignment: Alignment.center,
+                          child: Text('${_slot.name} • $_selectedPart (${_slot.pose.name})'),
+                        ),
                       ),
                     ),
                   ),
@@ -370,120 +711,70 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _chip('Auto Match', () => setState(() {
-                      _current.scaleX = 1.0;
-                      _current.scaleY = 1.0;
-                      _current.rotation = 0.0;
-                    })),
-                _chip('Scale', () => setState(() {
-                      _current.scaleX *= 1.1;
-                      _current.scaleY *= 1.1;
-                    })),
-                _chip('Stretch', () => setState(() => _current.scaleY *= 1.15)),
-                _chip('Rotate', () => setState(() => _current.rotation += 0.12)),
-                _chip('Reset', () => setState(() => _transforms[_selectedPart] = PartTransform())),
-                _chip('Reply', () => setState(() {
-                      _transforms[_selectedPart] = (_backupTransforms[_selectedPart] ?? PartTransform()).copy();
-                    })),
-                _chip('PNG Path', _setPartPathDialog),
-                _chip('Visible', () => setState(() => _current.visible = !_current.visible)),
-                _chip('Cancel', () => setState(() => _openDock = null)),
-                _chip('Apply', () {
-                  _backupTransforms[_selectedPart] = _current.copy();
+                _btn('Auto Match', () => setState(() { _part.scaleX = 1; _part.scaleY = 1; _part.rotation = 0; })),
+                _btn('Scale', () => setState(() { _part.scaleX *= 1.1; _part.scaleY *= 1.1; })),
+                _btn('Stretch', () => setState(() => _part.scaleY *= 1.15)),
+                _btn('Rotate', () => setState(() => _part.rotation += 0.12)),
+                _btn('Reset', () => setState(() => _slot.parts[_selectedPart] = PartState())),
+                _btn('Reply', () => setState(() => _slot.parts[_selectedPart] = _slot.backupParts[_selectedPart]!.copy())),
+                _btn('Apply', () {
+                  _slot.backupParts[_selectedPart] = _part.copy();
                   if (_autoClose) setState(() => _openDock = null);
                 }),
               ],
             ),
           ),
-          if (_openDock == 'folders')
-            SizedBox(
-              height: 120,
-              child: ListView(
-                children: AppCategoryFolder.values.map((f) => ListTile(dense: true, title: Text(f.path))).toList(),
-              ),
-            ),
-          if (_openDock == 'parts')
-            SizedBox(
-              height: 85,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: kPuppetParts
-                    .map((p) => Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: ChoiceChip(
-                            label: Text(p),
-                            selected: _selectedPart == p,
-                            onSelected: (_) => setState(() {
-                              _selectedPart = p;
-                              if (_autoClose) _openDock = null;
-                            }),
-                          ),
-                        ))
-                    .toList(),
-              ),
-            ),
-          if (_openDock == 'anims')
-            SizedBox(
-              height: 85,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  Padding(padding: const EdgeInsets.all(6), child: ActionChip(label: const Text('+ Custom'), onPressed: _addCustomClipDialog)),
-                  ..._clips.map((c) => Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: ActionChip(
-                          label: Text(c.name),
-                          onPressed: () => setState(() {
-                            _playing = true;
-                            if (_autoClose) _openDock = null;
-                          }),
-                        ),
-                      )),
-                ],
-              ),
-            ),
-          if (_openDock == 'media')
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              child: Row(
-                children: [
-                  Expanded(child: Text('BG: $_sceneBgName')),
-                  Expanded(child: Text('Audio: $_audioTrack')),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _sceneBgName = _sceneBgName == 'Scene 1 BG' ? 'Village Night' : 'Scene 1 BG';
-                      _audioTrack = _audioTrack == 'None' ? 'voice_01.mp3' : 'None';
-                    }),
-                    child: const Text('Switch'),
-                  ),
-                ],
-              ),
-            ),
-          if (_openDock == 'vfx')
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  const Text('Zoom'),
-                  Expanded(child: Slider(value: _cameraZoom, min: 0.5, max: 2.0, onChanged: (v) => setState(() => _cameraZoom = v))),
-                  const Text('Blur'),
-                  Expanded(child: Slider(value: _blurAmount, min: 0.0, max: 8.0, onChanged: (v) => setState(() => _blurAmount = v))),
-                  IconButton(
-                    icon: Icon(_chromaKey ? Icons.check_box : Icons.check_box_outline_blank),
-                    onPressed: () => setState(() => _chromaKey = !_chromaKey),
-                  ),
-                ],
-              ),
+          if (_openDock != null)
+            ToonStudioDockPanel(
+              activeTab: _openDock!,
+              slot: _slot,
+              selectedPart: _selectedPart,
+              layers: _layers,
+              clips: _clips,
+              camZoom: _camZoom,
+              camX: _camX,
+              camY: _camY,
+              bgScale: _bgScale,
+              bgBlur: _bgBlur,
+              bgX: _bgX,
+              bgY: _bgY,
+              frameSec: _frameSec,
+              greenBg: _greenBg,
+              exportDuration: _exportDur,
+              onSelectPart: (p) => setState(() => _selectedPart = p),
+              onAttachPartPng: () {},
+              onTestBlink: () {},
+              onAddWaypoint: () => setState(() => _slot.waypoints.add(const Offset(40, -20))),
+              onResetPath: () => setState(() => _slot.pathMode = PathMoveMode.none),
+              onMoveLayerUp: () {},
+              onMoveLayerDown: () {},
+              onUndo: () => setState(() => _undo.pop()),
+              onSaveRig: () => ToonStorageIO.saveRigJson(rigName: _slot.name, slot: _slot),
+              onSaveNamedRig: () => ToonStorageIO.saveRigJson(rigName: '${_slot.name}_named', slot: _slot),
+              onLoadRigJson: () {},
+              onExportPng: _exportPng,
+              onExportMp4: () {},
+              onAddClip: () => setState(() => _clips.add(TimelineClip(id: '${_clips.length + 1}', track: 'Audio', label: 'SFX'))),
+              onSplitClip: () {},
+              onDeleteClip: () => setState(() { if (_clips.isNotEmpty) _clips.removeLast(); }),
+              onCamZoom: (v) => setState(() => _camZoom = v),
+              onCamX: (v) => setState(() => _camX = v),
+              onCamY: (v) => setState(() => _camY = v),
+              onBgScale: (v) => setState(() => _bgScale = v),
+              onBgBlur: (v) => setState(() => _bgBlur = v),
+              onBgX: (v) => setState(() => _bgX = v),
+              onBgY: (v) => setState(() => _bgY = v),
+              onScrub: (v) => setState(() => _frameSec = v),
+              onGreenBg: (v) => setState(() => _greenBg = v),
+              onExportDuration: (d) => setState(() => _exportDur = d),
+              onClose: () => setState(() => _openDock = null),
             ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                TextButton(onPressed: () => setState(() => _openDock = _openDock == 'parts' ? null : 'parts'), child: const Text('Parts')),
-                TextButton(onPressed: () => setState(() => _openDock = _openDock == 'anims' ? null : 'anims'), child: const Text('Animations')),
-                TextButton(onPressed: () => setState(() => _openDock = _openDock == 'media' ? null : 'media'), child: const Text('BG/Audio')),
-                TextButton(onPressed: () => setState(() => _openDock = _openDock == 'vfx' ? null : 'vfx'), child: const Text('Camera/VFX')),
-                TextButton(onPressed: () => setState(() => _openDock = _openDock == 'folders' ? null : 'folders'), child: const Text('Folders')),
+                for (final t in ['parts', 'characters', 'library', 'layers', 'scenes', 'audio', 'timeline', 'exportTab'])
+                  TextButton(onPressed: () => setState(() => _openDock = _openDock == t ? null : t), child: Text(t)),
                 TextButton(onPressed: () => setState(() => _autoClose = !_autoClose), child: Text(_autoClose ? 'Auto-Close: ON' : 'Auto-Close: OFF')),
               ],
             ),
@@ -493,58 +784,8 @@ class _ToonStudioHomeState extends State<ToonStudioHome> {
     );
   }
 
-  Widget _chip(String label, VoidCallback onPressed) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: ActionChip(label: Text(label), onPressed: onPressed),
+  Widget _btn(String label, VoidCallback cb) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: ActionChip(label: Text(label), onPressed: cb),
       );
-
-  Widget _buildPartLayer(String part) {
-    final t = _transforms[part] ?? PartTransform();
-    if (!t.visible) return const SizedBox.shrink();
-    final file = _partFiles[part];
-    final isSelected = part == _selectedPart && !_hideBorder;
-    final Widget content = (file != null && file.existsSync())
-        ? Image.file(file, key: ValueKey('${part}_${file.path}'), fit: BoxFit.contain, gaplessPlayback: true)
-        : (isSelected
-            ? Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.white10,
-                  border: Border.all(color: Colors.lightBlueAccent, width: 1.5),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text('$part (${_pose.name})', style: const TextStyle(color: Colors.white70, fontSize: 12)),
-              )
-            : const SizedBox.shrink());
-
-    return Positioned.fill(
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: () => setState(() => _selectedPart = part),
-        onPanStart: (_) => setState(() => _selectedPart = part),
-        onPanUpdate: (d) => setState(() {
-          final tr = _transforms.putIfAbsent(part, () => PartTransform());
-          tr.dx += d.delta.dx;
-          tr.dy += d.delta.dy;
-        }),
-        child: Center(
-          child: Transform.translate(
-            offset: Offset(t.dx, t.dy),
-            child: Transform.scale(
-              scaleX: t.scaleX,
-              scaleY: t.scaleY,
-              child: Transform.rotate(
-                angle: t.rotation,
-                child: Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: isSelected ? BoxDecoration(border: Border.all(color: Colors.lightBlueAccent, width: 1.8)) : null,
-                  child: content,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
