@@ -161,12 +161,10 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
 
   StudioCharacter get _c => _chars.isEmpty ? StudioCharacter('empty', 'Empty') : _chars[_selectedChar.clamp(0, _chars.length - 1)];
   SceneItem get _scene => _scenes[_selectedScene.clamp(0, _scenes.length - 1)];
-  StageLayerItem get _activeLayer => _layers[_selectedLayerIdx.clamp(0, _layers.length - 1)];
   double get _curSec => _frame / _fps;
 
   @override void initState() { super.initState(); _loadCustomAnimations(); _refreshFolderFiles(); _loadSavedRigsFromDisk(); }
   void _toast(String msg) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg))); }
-
   Future<Directory> _folderDir(StudioLibraryFolder f) async { final base = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory(); final dir = Directory('${base.path}/ToonStudio_Library/${f.folderName}'); if (!await dir.exists()) await dir.create(recursive: true); return dir; }
 
   Future<void> _loadSavedRigsFromDisk() async {
@@ -248,7 +246,6 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
   Future<void> _saveRigJson() async { final f = await _rigSaveFile(); await f.writeAsString(jsonEncode({'scene': _scene.title, 'characters': _chars.map((e) => e.toJson()).toList(), 'layers': _layers.map((e) => e.toJson()).toList(), 'namedRigs': _namedRigs})); setState(() => _lastSaved = f.path); _toast('Saved'); }
   Future<void> _saveAssembledRigToFolder() async { if (_chars.isEmpty) return; final dir = await _folderDir(StudioLibraryFolder.assembledRigs); final f = File('${dir.path}/${_c.name.replaceAll(' ', '_')}_${DateTime.now().millisecondsSinceEpoch}.json'); await f.writeAsString(jsonEncode(_c.toJson())); await _snapshotPng(); await _refreshFolderFiles(); await _loadSavedRigsFromDisk(); setState(() => _lastSaved = f.path); }
   Future<void> _saveNamedRigDialog() async { if (_chars.isEmpty) return; final ctrl = TextEditingController(text: _c.name); await showDialog(context: context, builder: (_) => AlertDialog(title: const Text('Save Named Rig'), content: TextField(controller: ctrl), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')), FilledButton(onPressed: () async { final n = ctrl.text.trim(); if (n.isEmpty) return; _namedRigs[n] = _c.toJson(); await _saveRigJson(); if (mounted) { Navigator.pop(context); setState(() {}); } }, child: const Text('Save'))])); }
-  Future<void> _loadRigJson() async { final f = await _rigSaveFile(); if (!await f.exists()) return; _pushUndo(); final d = jsonDecode(await f.readAsString()) as Map<String, dynamic>; if (d['namedRigs'] is Map) _namedRigs = Map<String, dynamic>.from(d['namedRigs'] as Map); final lRaw = d['layers'] as List?; if (lRaw != null && lRaw.isNotEmpty) setState(() { _layers..clear()..addAll(lRaw.map((e) => StageLayerItem.fromJson(e as Map<String, dynamic>))); _selectedLayerIdx = 0; }); final list = d['characters'] as List?; if (list != null && list.isNotEmpty) setState(() { _stageEmptyMode = false; _chars..clear()..addAll(List.generate(list.length, (i) => StudioCharacter((list[i]['id'] as String?) ?? 'c${i + 1}', (list[i]['name'] as String?) ?? 'Hero ${i + 1}')..applyJson(list[i] as Map<String, dynamic>))); _selectedChar = 0; }); }
   double _actionStep(ActionPreset a) => switch (a) { ActionPreset.run => 2.8, ActionPreset.walk || ActionPreset.pushCart || ActionPreset.animalwalk => 1.35, ActionPreset.cycle => 2.2, ActionPreset.bikeRide => 2.9, ActionPreset.carDrive => 3.6, ActionPreset.oxCart => 1.1, ActionPreset.birdFlap => 1.8, _ => 0.0 };
   void _stepPathAnimation(StudioCharacter c, int frame) {
     if (!c.visible || c.locked || !c.pathLoop || _editPathMode) return;
@@ -269,65 +266,55 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
   Future<void> _syncAudioForSec(double sec) async { final path = _findClipAtSec(_audioClips, sec)?.path ?? _audioPath; if (path == null || path == _playingAudioPath) return; _playingAudioPath = path; try { await _channel.invokeMethod('playAudio', {'path': path, 'volume': _volume}); } catch (_) {} }
   void _startTimerLoop() { _timer?.cancel(); _timer = Timer.periodic(Duration(milliseconds: (1000 / _fps).round().clamp(16, 100)), (_) async { setState(() { _frame++; if (_findClipAtSec(_charClips, _curSec) == null) return; for (final c in _chars) _stepPathAnimation(c, _frame); }); await _syncAudioForSec(_curSec); }); }
   Future<void> _togglePlay() async { if (_playing) { _timer?.cancel(); _playingAudioPath = null; try { await _channel.invokeMethod('pauseAudio'); } catch (_) {} setState(() => _playing = false); return; } await _syncAudioForSec(_curSec); setState(() => _playing = true); _startTimerLoop(); }
-  Future<void> _stopPlayback() async { _timer?.cancel(); _playingAudioPath = null; try { await _channel.invokeMethod('pauseAudio'); } catch (_) {} setState(() { _playing = false; _frame = 0; }); }
+  Future<void> _stopPlayback() async { _timer?.cancel(); _playingAudioPath = null; try { await _channel.invokeMethod('pauseAudio'); } catch (_) {} setState(() => _playing = false; _frame = 0); }
   void _stepFrame(int deltaFrames) => setState(() => _frame = (_frame + deltaFrames).clamp(0, _exportMinutes * 60 * _fps));
   Future<void> _snapshotPng() async { try { final b = _stageKey.currentContext?.findRenderObject() as RenderRepaintBoundary?; if (b == null) return; final img = await b.toImage(pixelRatio: 2.0); final bytes = await img.toByteData(format: ui.ImageByteFormat.png); if (bytes == null) return; final name = 'my_toon_${DateTime.now().millisecondsSinceEpoch}.png'; final f = File('${(await getTemporaryDirectory()).path}/$name')..writeAsBytesSync(bytes.buffer.asUint8List()); final saved = await _channel.invokeMethod<String>('savePngToGallery', {'path': f.path, 'name': name}); setState(() => _lastSaved = saved ?? 'Pictures/MyToonStudio/$name'); _toast('PNG saved'); } catch (e) { _toast('PNG error: $e'); } }
-       Future<void> _exportMp4() async {
-    
-         if (_rendering) return;
+  Future<void> _exportMp4() async {
+    if (_rendering) return;
     final total = (_exportMinutes * 60 * _fps).clamp(30, 600);
-    setState(() {
-      _rendering = true;
-      _playing = true;
-    });
+    setState(() { _rendering = true; _playing = true; });
     try {
       final b = _stageKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (b == null) return;
       final dir = await getTemporaryDirectory();
       final frames = <String>[];
       for (int i = 0; i < total; i++) {
-        setState(() {
-          _frame++;
-          for (final c in _chars) _stepPathAnimation(c, _frame);
-        });
+        setState(() { _frame++; for (final c in _chars) _stepPathAnimation(c, _frame); });
         await WidgetsBinding.instance.endOfFrame;
         final img = await b.toImage(pixelRatio: 1.2);
         final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
-        if (bytes != null) {
-          final f = File('${dir.path}/frame_${i.toString().padLeft(4, '0')}.png')
-            ..writeAsBytesSync(bytes.buffer.asUint8List());
-          frames.add(f.path);
-        }
-      }
-      final saved = await _channel.invokeMethod<String>(
-        'exportMp4',
-        {'frames': frames, 'fps': _fps, 'width': 1280, 'height': 720},
-      );
-      setState(() => _lastSaved = saved ?? 'Movies/MyToonStudio');
-      _toast('MP4 exported');
-    } catch (e) {
-      _toast('MP4 error: $e');
-    } finally {
-      setState(() {
-        _rendering = false;
-        _playing = false;
-      });
+        if (bytes != null) { final f = File('${dir.path}/frame_${i.toString().padLeft(4, '0')}.png')..writeAsBytesSync(bytes.buffer.asUint8List()); frames.add(f.path);
+                                  }
     }
+    final saved = await _channel.invokeMethod<String>(
+      'exportMp4',
+      {'frames': frames, 'fps': _fps, 'width': 1280, 'height': 720},
+    );
+    setState(() => _lastSaved = saved ?? 'Movies/MyToonStudio');
+    _toast('MP4 exported');
+  } catch (e) {
+    _toast('MP4 error: $e');
+  } finally {
+    setState(() {
+      _rendering = false;
+      _playing = false;
+    });
   }
+}
 
-  String _fmtSec(int sec) =>
-      '${(sec ~/ 60).toString().padLeft(2, '0')}:${(sec % 60).toString().padLeft(2, '0')}';
+String _fmtSec(int sec) =>
+    '${(sec ~/ 60).toString().padLeft(2, '0')}:${(sec % 60).toString().padLeft(2, '0')}';
 
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _animSearchCtrl.dispose();
-    try {
-      _channel.invokeMethod('releaseAudio');
-    } catch (_) {}
-    super.dispose();
-  }
-  @override
+@override
+void dispose() {
+  _timer?.cancel();
+  _animSearchCtrl.dispose();
+  try {
+    _channel.invokeMethod('releaseAudio');
+  } catch (_) {}
+  super.dispose();
+}
+    @override
   Widget build(BuildContext context) {
     final c = _c, t = _playing ? _frame * 0.18 * c.speed : 0.0, talkOpen = _playing && (_frame % 10 < 5), blink = c.forceBlink || (c.autoBlink && (_frame % c.blinkIntervalFrames.clamp(20, 300) < 6));
     final totalSec = (_exportMinutes * 60).toDouble(), curSec = _curSec.clamp(0.0, totalSec);
@@ -340,7 +327,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         title: Row(children: [CustomPaint(size: const Size(26, 26), painter: _ToonStudioLogoPainter()), const SizedBox(width: 8), const Flexible(child: Text('Video Studio', overflow: TextOverflow.ellipsis))]),
         actions: [
           FilledButton.tonalIcon(onPressed: () => _openCharacterBuilder(createNew: true), icon: const Icon(Icons.person_add_alt_1, size: 16), label: const Text('New Char (9:16)', style: TextStyle(fontSize: 11))),
-          IconButton(onPressed: _chars.isEmpty ? null : () => _openCharacterBuilder(createNew: false), icon: const Icon(Icons.edit), tooltip: 'Edit Selected Character'),
+          IconButton(onPressed: _chars.isEmpty ? null : () => _openCharacterBuilder(createNew: false), icon: const Icon(Icons.edit)),
           IconButton(onPressed: _undoStack.isEmpty ? null : _undo, icon: const Icon(Icons.undo)),
           IconButton(onPressed: _saveRigJson, icon: const Icon(Icons.save)),
         ],
@@ -350,7 +337,6 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
           for (int i = 0; i < _chars.length; i++) Padding(padding: const EdgeInsets.only(right: 4), child: ChoiceChip(visualDensity: VisualDensity.compact, label: Text('V${i + 1}: ${_chars[i].name}', style: const TextStyle(fontSize: 10)), selected: _selectedChar == i, onSelected: (_) => setState(() { _selectedChar = i; final m = _charClips.where((cl) => cl.charId == _chars[i].id).toList(); if (m.isNotEmpty) _selectedClipId = m.first.id; }))),
           for (final sc in _savedChars) Padding(padding: const EdgeInsets.only(right: 4), child: ActionChip(visualDensity: VisualDensity.compact, avatar: const Icon(Icons.add, size: 13), label: Text('Add ${sc.name}', style: const TextStyle(fontSize: 10)), onPressed: () => _addSavedCharacterToStage(sc))),
           ActionChip(visualDensity: VisualDensity.compact, label: const Text('Del Char', style: const TextStyle(fontSize: 10)), onPressed: _chars.isEmpty ? null : _deleteSelectedCharacter),
-          const SizedBox(width: 4),
           ActionChip(visualDensity: VisualDensity.compact, label: const Text('Clear Stage', style: const TextStyle(fontSize: 10)), onPressed: _clearStageToEmpty),
         ])),
         SizedBox(height: 32, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8), children: [
@@ -374,7 +360,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       ]),
     );
   }
-  Widget _buildStageBox(TimelineClip? activeBg, TimelineClip? activeCharClip, CameraKeyframe cam, double shakeX, double shakeY, double maskProgress, StudioCharacter c, double t, bool blink, bool talkOpen, double curSec, double totalSec) {
+    Widget _buildStageBox(TimelineClip? activeBg, TimelineClip? activeCharClip, CameraKeyframe cam, double shakeX, double shakeY, double maskProgress, StudioCharacter c, double t, bool blink, bool talkOpen, double curSec, double totalSec) {
     return RepaintBoundary(
       key: _stageKey,
       child: ClipPath(
@@ -454,7 +440,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
   Widget _buildDraggableTimeline(double totalSec, double curSec) => Container(margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: const Color(0xFF111827), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white12)), child: LayoutBuilder(builder: (context, box) { final trackW = math.max(120.0, box.maxWidth - 52), maxSec = math.max(20.0, totalSec), playheadX = ((curSec / maxSec).clamp(0.0, 1.0)) * trackW; return GestureDetector(onHorizontalDragUpdate: (d) => setState(() => _frame = (((playheadX + d.delta.dx).clamp(0.0, trackW) / trackW) * maxSec * _fps).round()), child: Stack(children: [Column(children: [_multiClipTrackRow('BG', 'bg', Colors.teal, _bgClips, maxSec, trackW), const SizedBox(height: 3), _multiClipTrackRow('Char', 'char', Colors.orange, _charClips, maxSec, trackW), const SizedBox(height: 3), _multiClipTrackRow('Audio', 'audio', Colors.blueAccent, _audioClips, maxSec, trackW)]), Positioned(left: 52 + playheadX, top: 0, bottom: 0, child: Container(width: 2, color: Colors.redAccent))])); }));
 
   Widget _multiClipTrackRow(String label, String trackKey, Color color, List<TimelineClip> clips, double maxSec, double trackW) => Row(children: [GestureDetector(onTap: () => setState(() => _activeTrack = trackKey), child: SizedBox(width: 52, child: Text(label, style: TextStyle(fontSize: 10, fontWeight: _activeTrack == trackKey ? FontWeight.bold : FontWeight.normal, color: _activeTrack == trackKey ? Colors.amberAccent : Colors.white70)))), Expanded(child: SizedBox(height: 22, child: Stack(children: [for (final cl in clips) Positioned(left: ((cl.startSec / maxSec).clamp(0.0, 0.92)) * trackW, width: ((cl.durationSec / maxSec) * trackW).clamp(32.0, trackW), top: 0, bottom: 0, child: GestureDetector(onTap: () => setState(() { _activeTrack = trackKey; _selectedClipId = cl.id; }), onHorizontalDragStart: (_) { _pushUndo(); _activeTrack = trackKey; _selectedClipId = cl.id; }, onHorizontalDragUpdate: (d) => setState(() => cl.startSec = (cl.startSec + (d.delta.dx / trackW) * maxSec).clamp(0.0, maxSec - 1)), child: Container(margin: const EdgeInsets.symmetric(horizontal: 1), padding: const EdgeInsets.symmetric(horizontal: 5), decoration: BoxDecoration(color: color.withOpacity(_selectedClipId == cl.id ? 0.55 : 0.30), border: Border.all(color: _selectedClipId == cl.id ? Colors.amberAccent : color), borderRadius: BorderRadius.circular(4)), alignment: Alignment.centerLeft, child: Text(cl.title, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9)))))])))]);
-class CharacterBuilderScreen extends StatefulWidget {
+  class CharacterBuilderScreen extends StatefulWidget {
   final StudioCharacter character;
   final Future<String?> Function() onPickImage;
   const CharacterBuilderScreen({super.key, required this.character, required this.onPickImage});
@@ -533,7 +519,7 @@ class _CharacterBuilderScreenState extends State<CharacterBuilderScreen> {
   }
   Widget _rowSlider(String l, double v, double min, double max, void Function(double) fn) => Row(children: [SizedBox(width: 76, child: Text('$l: ${v.toStringAsFixed(1)}', style: const TextStyle(fontSize: 11))), Expanded(child: Slider(value: v.clamp(min, max), min: min, max: max, onChangeStart: (_) => _pushHist(), onChanged: (nv) => setState(() => fn(nv))))]);
 }
-  Widget _buildTabPanel() {
+    Widget _buildTabPanel() {
     final c = _c, slot = _chars.isEmpty ? PartSlot() : _slotByKey(c, _selectedPartKey);
     final filteredAnims = (_actionCat == ActionCategory.all ? ActionPreset.values : ActionPreset.values.where((x) => x.category == _actionCat)).where((a) => _animSearch.trim().isEmpty || a.name.toLowerCase().contains(_animSearch.trim().toLowerCase())).toList();
     return switch (_tab) {
@@ -624,8 +610,8 @@ class _CharacterBuilderScreenState extends State<CharacterBuilderScreen> {
         if (_lastSaved.isNotEmpty) Text('Saved: $_lastSaved', style: const TextStyle(fontSize: 11)),
       ]),
     };
-  }
-  Widget _slider(String label, double val, double min, double max, void Function(double) onSet) => Row(children: [SizedBox(width: 86, child: Text('$label: ${val.toStringAsFixed(1)}', style: const TextStyle(fontSize: 11))), Expanded(child: Slider(value: val.clamp(min, max), min: min, max: max, onChangeStart: (_) => _pushUndo(), onChanged: (v) => setState(() => onSet(v))))]);
+    }
+    Widget _slider(String label, double val, double min, double max, void Function(double) onSet) => Row(children: [SizedBox(width: 86, child: Text('$label: ${val.toStringAsFixed(1)}', style: const TextStyle(fontSize: 11))), Expanded(child: Slider(value: val.clamp(min, max), min: min, max: max, onChangeStart: (_) => _pushUndo(), onChanged: (v) => setState(() => onSet(v))))]);
   Widget _drawChar(StudioCharacter c, int idx, double t, bool blink, bool talkOpen) => _drawCharStatic(c, blink, talkOpen, t: t);
 
   static Widget _drawCharStatic(StudioCharacter c, bool blink, bool talkOpen, {double t = 0}) {
