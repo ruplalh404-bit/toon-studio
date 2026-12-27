@@ -2470,7 +2470,8 @@ class _CharacterBuilderScreenState extends State<CharacterBuilderScreen> {
   late TextEditingController _nameCtrl;
   late Map<String, dynamic> _initialSnapshot;
   Map<String, dynamic>? _appliedSnapshot;
-  final List> _history = [];
+  final List<dynamic> _history = [];
+  
   
   String _partKey = 'head';
   TouchAdjustTool _tool = TouchAdjustTool.none;
