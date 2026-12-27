@@ -382,7 +382,6 @@ class StudioCharacter {
   final PartSlot eyesClosed = PartSlot(dy: -78);
   final PartSlot body = PartSlot(dy: 10);
 
-  // Upper & Lower Hands / Legs
   final PartSlot rightUpperHand = PartSlot(dx: 34, dy: 12);
   final PartSlot rightLowerHand = PartSlot(dx: 0, dy: 34);
   final PartSlot leftUpperHand = PartSlot(dx: -34, dy: 12);
@@ -393,7 +392,6 @@ class StudioCharacter {
   final PartSlot leftUpperLeg = PartSlot(dx: -20, dy: 52);
   final PartSlot leftLowerLeg = PartSlot(dx: 0, dy: 34);
 
-  // Backward-compatible aliases
   PartSlot get armL => leftUpperHand;
   PartSlot get armR => rightUpperHand;
   PartSlot get legL => leftUpperLeg;
@@ -2053,298 +2051,6 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
           ),
         ),
       ]);
-  class CharacterBuilderScreen extends StatefulWidget {
-  final StudioCharacter character;
-  final Future<String?> Function() onPickImage;
-  const CharacterBuilderScreen({super.key, required this.character, required this.onPickImage});
-  @override
-  State<CharacterBuilderScreen> createState() => _CharacterBuilderScreenState();
-}
-
-class _CharacterBuilderScreenState extends State<CharacterBuilderScreen> {
-  late StudioCharacter _draft;
-  late TextEditingController _nameCtrl;
-  late Map<String, dynamic> _initialSnapshot;
-  Map<String, dynamic>? _appliedSnapshot;
-  final List> _history = [];
-  String _partKey = 'head';
-  TouchAdjustTool _tool = TouchAdjustTool.none;
-  bool _showBones = true, _linkMode = false, _previewTalk = false, _previewBlink = false;
-  String? _linkSource;
-
-  @override
-  void initState() {
-    super.initState();
-    _draft = StudioCharacter(widget.character.id, widget.character.name, modelType: widget.character.modelType)..applyJson(widget.character.toJson());
-    _nameCtrl = TextEditingController(text: _draft.name);
-    _initialSnapshot = _draft.toJson();
-    _appliedSnapshot = Map<String, dynamic>.from(_initialSnapshot);
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    super.dispose();
-  }
-
-  PartSlot _slot(String k) {
-    if (k.startsWith('mouth_')) return _draft.mouths[(int.tryParse(k.split('_').last) ?? 0).clamp(0, 7)];
-    if (k.startsWith('brow_')) return _draft.brows[(int.tryParse(k.split('_').last) ?? 0).clamp(0, 7)];
-    return switch (k) {
-      'hairBack' => _draft.hairBack,
-      'hairFront' => _draft.hairFront,
-      'beard' => _draft.beard,
-      'eyes' => _draft.eyes,
-      'eyesClosed' => _draft.eyesClosed,
-      'body' => _draft.body,
-      'rightUpperHand' => _draft.rightUpperHand,
-      'rightLowerHand' => _draft.rightLowerHand,
-      'leftUpperHand' => _draft.leftUpperHand,
-      'leftLowerHand' => _draft.leftLowerHand,
-      'rightUpperLeg' => _draft.rightUpperLeg,
-      'rightLowerLeg' => _draft.rightLowerLeg,
-      'leftUpperLeg' => _draft.leftUpperLeg,
-      'leftLowerLeg' => _draft.leftLowerLeg,
-      'vehicle' => _draft.vehicle,
-      'propR' => _draft.propR,
-      'propL' => _draft.propL,
-      'propMouth' => _draft.propMouth,
-      _ => _draft.head,
-    };
-  }
-
-  void _pushHist() {
-    _history.add(_draft.toJson());
-    if (_history.length > 30) _history.removeAt(0);
-  }
-
-  void _autoMatch() {
-    _pushHist();
-    final s = _slot(_partKey);
-    setState(() {
-      s.dx = 0;
-      s.dy = switch (_partKey) {
-        'head' => -68,
-        'body' => 10,
-        'rightUpperHand' => 34,
-        'leftUpperHand' => -34,
-        'rightLowerHand' || 'leftLowerHand' || 'rightLowerLeg' || 'leftLowerLeg' => 34,
-        'rightUpperLeg' => 52,
-        'leftUpperLeg' => 52,
-        _ => 0,
-      };
-      s.scaleX = 1;
-      s.scaleY = 1;
-      s.rotation = 0;
-    });
-  }
-
-  void _resetImage() {
-    _pushHist();
-    setState(() {
-      final s = _slot(_partKey);
-      s.path = null;
-      s.scaleX = 1;
-      s.scaleY = 1;
-      s.rotation = 0;
-      _tool = TouchAdjustTool.none;
-    });
-  }
-
-  void _cancel() => setState(() {
-        _draft.applyJson(_appliedSnapshot ?? _initialSnapshot);
-        _tool = TouchAdjustTool.none;
-      });
-
-  void _reply() {
-    if (_history.isEmpty) return;
-    setState(() => _draft.applyJson(_history.removeLast()));
-  }
-
-  void _apply() {
-    _appliedSnapshot = _draft.toJson();
-    setState(() => _tool = TouchAdjustTool.none);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Part changes applied')));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = _slot(_partKey);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Character Builder (9:16)'),
-        actions: [
-          FilledButton.icon(
-            onPressed: () {
-              _draft.name = _nameCtrl.text.trim().isEmpty ? 'Cartoon Char' : _nameCtrl.text.trim();
-              Navigator.pop(context, _draft);
-            },
-            icon: const Icon(Icons.check, size: 16),
-            label: const Text('Save'),
-          ),
-        ],
-      ),
-      body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
-          child: TextField(controller: _nameCtrl, decoration: const InputDecoration(isDense: true, labelText: 'Character Name', border: OutlineInputBorder())),
-        ),
-        SizedBox(
-          height: 36,
-          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 10), children: [
-            for (final t in IndianCharacterModelType.values)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ChoiceChip(
-                  label: Text('${t.label} (${t.allowedPoses.length}V)', style: const TextStyle(fontSize: 11)),
-                  selected: _draft.modelType == t,
-                  onSelected: (_) => setState(() => _draft.setModelTypeSafe(t)),
-                ),
-              ),
-          ]),
-        ),
-        Expanded(
-          flex: 6,
-          child: Center(
-            child: AspectRatio(
-              aspectRatio: 9 / 16,
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF131A26),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.amberAccent.withOpacity(0.45)),
-                ),
-                child: Stack(alignment: Alignment.center, children: [
-                  GestureDetector(
-                    onPanStart: (_) => _pushHist(),
-                    onPanUpdate: (d) => setState(() {
-                      if (_tool == TouchAdjustTool.scale) {
-                        final dl = (d.delta.dx + d.delta.dy) * 0.01;
-                        s.scaleX = (s.scaleX + dl).clamp(0.25, 3.0);
-                        s.scaleY = (s.scaleY + dl).clamp(0.25, 3.0);
-                      } else if (_tool == TouchAdjustTool.stretch) {
-                        s.scaleX = (s.scaleX + d.delta.dx * 0.012).clamp(0.25, 3.0);
-                        s.scaleY = (s.scaleY - d.delta.dy * 0.012).clamp(0.25, 3.0);
-                      } else {
-                        s.dx = (s.dx + d.delta.dx).clamp(-180, 180);
-                        s.dy = (s.dy + d.delta.dy).clamp(-160, 160);
-                      }
-                    }),
-                    child: _StudioWorkspaceState._drawCharStatic(_draft, _previewBlink, _previewTalk),
-                  ),
-                  if (_showBones)
-                    GestureDetector(
-                      onTapDown: (d) {
-                        final key = d.localPosition.dy < 130 ? 'head' : (d.localPosition.dx < 110 ? 'leftUpperHand' : (d.localPosition.dx > 210 ? 'rightUpperHand' : 'body'));
-                        if (_linkMode) {
-                          if (_linkSource == null) {
-                            setState(() {
-                              _linkSource = key;
-                              _partKey = key;
-                            });
-                          } else {
-                            final a = _slot(_linkSource!), b = _slot(key);
-                            _pushHist();
-                            setState(() {
-                              b.dx = a.dx;
-                              b.dy = a.dy;
-                              _linkSource = null;
-                              _linkMode = false;
-                              _partKey = key;
-                            });
-                          }
-                        } else {
-                          setState(() => _partKey = key);
-                        }
-                      },
-                      child: CustomPaint(size: Size.infinite, painter: _RigBonesPainter(c: _draft, selectedKey: _partKey, linkSource: _linkSource)),
-                    ),
-                  Positioned(
-                    right: 6,
-                    top: 6,
-                    child: Column(children: [
-                      FilterChip(visualDensity: VisualDensity.compact, label: const Text('Talk', style: TextStyle(fontSize: 9)), selected: _previewTalk, onSelected: (v) => setState(() => _previewTalk = v)),
-                      FilterChip(visualDensity: VisualDensity.compact, label: const Text('Blink', style: TextStyle(fontSize: 9)), selected: _previewBlink, onSelected: (v) => setState(() => _previewBlink = v)),
-                    ]),
-                  ),
-                ]),
-              ),
-            ),
-          ),
-        ),
-        SizedBox(
-          height: 36,
-          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8), children: [
-            ActionChip(label: const Text('Auto Match'), onPressed: _autoMatch),
-            const SizedBox(width: 4),
-            ChoiceChip(label: const Text('Scale'), selected: _tool == TouchAdjustTool.scale, onSelected: (_) => setState(() => _tool = _tool == TouchAdjustTool.scale ? TouchAdjustTool.none : TouchAdjustTool.scale)),
-            const SizedBox(width: 4),
-            ChoiceChip(label: const Text('Stretch'), selected: _tool == TouchAdjustTool.stretch, onSelected: (_) => setState(() => _tool = _tool == TouchAdjustTool.stretch ? TouchAdjustTool.none : TouchAdjustTool.stretch)),
-            const SizedBox(width: 4),
-            ActionChip(label: const Text('Reset Image'), onPressed: _resetImage),
-            const SizedBox(width: 4),
-            ActionChip(label: const Text('Cancel'), onPressed: _cancel),
-            const SizedBox(width: 4),
-            ActionChip(label: const Text('Reply'), onPressed: _reply),
-            const SizedBox(width: 4),
-            FilledButton.tonal(onPressed: _apply, child: const Text('Apply')),
-            const SizedBox(width: 4),
-            FilterChip(label: const Text('Bones'), selected: _showBones, onSelected: (v) => setState(() => _showBones = v)),
-            const SizedBox(width: 4),
-            FilterChip(label: Text(_linkMode ? 'Link Target...' : 'Link Bone'), selected: _linkMode, onSelected: (v) => setState(() {
-              _linkMode = v;
-              _linkSource = null;
-            })),
-          ]),
-        ),
-        Expanded(
-          flex: 4,
-          child: ListView(padding: const EdgeInsets.all(10), children: [
-            Wrap(spacing: 5, runSpacing: 4, children: [
-              for (final k in _StudioWorkspaceState._allPartKeys) ChoiceChip(label: Text(k), selected: _partKey == k, onSelected: (_) => setState(() => _partKey = k)),
-            ]),
-            const SizedBox(height: 6),
-            Row(children: [
-              FilledButton.icon(
-                onPressed: () async {
-                  final p = await widget.onPickImage();
-                  if (p == null) return;
-                  _pushHist();
-                  setState(() {
-                    s.path = p;
-                    s.visible = true;
-                  });
-                },
-                icon: const Icon(Icons.upload),
-                label: Text('PNG: $_partKey'),
-              ),
-              const SizedBox(width: 8),
-              FilterChip(
-                label: const Text('Visible'),
-                selected: s.visible,
-                onSelected: (v) {
-                  _pushHist();
-                  setState(() => s.visible = v);
-                },
-              ),
-            ]),
-            _rowSlider('X', s.dx, -160, 160, (v) => s.dx = v),
-            _rowSlider('Y', s.dy, -160, 160, (v) => s.dy = v),
-            _rowSlider('Scale X', s.scaleX, 0.25, 3.0, (v) => s.scaleX = v),
-            _rowSlider('Scale Y', s.scaleY, 0.25, 3.0, (v) => s.scaleY = v),
-            _rowSlider('Rotate', s.rotation, -3.14, 3.14, (v) => s.rotation = v),
-          ]),
-        ),
-      ]),
-    );
-  }
-
-  Widget _rowSlider(String l, double v, double min, double max, void Function(double) fn) => Row(children: [
-        SizedBox(width: 76, child: Text('$l: ${v.toStringAsFixed(1)}', style: const TextStyle(fontSize: 11))),
-        Expanded(child: Slider(value: v.clamp(min, max), min: min, max: max, onChangeStart: (_) => _pushHist(), onChanged: (nv) => setState(() => fn(nv)))),
-      ]);
-}
     Widget _buildTabPanel() {
     final c = _c;
     final slot = _chars.isEmpty ? PartSlot() : _slotByKey(c, _selectedPartKey);
@@ -2595,14 +2301,14 @@ class _CharacterBuilderScreenState extends State<CharacterBuilderScreen> {
           if (_lastSaved.isNotEmpty) Text('Saved: $_lastSaved', style: const TextStyle(fontSize: 11)),
         ]),
     };
-    }
-    Widget _slider(String label, double val, double min, double max, void Function(double) onSet) => Row(children: [
+  }
+
+  Widget _slider(String label, double val, double min, double max, void Function(double) onSet) => Row(children: [
         SizedBox(width: 86, child: Text('$label: ${val.toStringAsFixed(1)}', style: const TextStyle(fontSize: 11))),
         Expanded(child: Slider(value: val.clamp(min, max), min: min, max: max, onChangeStart: (_) => _pushUndo(), onChanged: (v) => setState(() => onSet(v)))),
       ]);
 
   Widget _drawChar(StudioCharacter c, int idx, double t, bool blink, bool talkOpen) => _drawCharStatic(c, blink, talkOpen, t: t);
-
   static Widget _drawCharStatic(StudioCharacter c, bool blink, bool talkOpen, {double t = 0}) {
     final pulse = math.sin(t * 2.4);
     double bob = pulse * 1.5, armLA = 0, armRA = 0, lowerArmLA = 0, lowerArmRA = 0, legLA = 0, legRA = 0, lowerLegLA = 0, lowerLegRA = 0, headTilt = 0, bodyRot = 0;
@@ -2751,6 +2457,335 @@ class _CharacterBuilderScreenState extends State<CharacterBuilderScreen> {
     return Opacity(opacity: s.opacity.clamp(0.05, 1.0), child: Transform.translate(offset: Offset(s.dx, s.dy), child: Transform.rotate(angle: angle + s.rotation, alignment: Alignment.topCenter, child: child)));
   }
 }
+class CharacterBuilderScreen extends StatefulWidget {
+  final StudioCharacter character;
+  final Future<String?> Function() onPickImage;
+  const CharacterBuilderScreen({super.key, required this.character, required this.onPickImage});
+  @override
+  State<CharacterBuilderScreen> createState() => _CharacterBuilderScreenState();
+}
+
+class _CharacterBuilderScreenState extends State<CharacterBuilderScreen> {
+  late StudioCharacter _draft;
+  late TextEditingController _nameCtrl;
+  late Map<String, dynamic> _initialSnapshot;
+  Map<String, dynamic>? _appliedSnapshot;
+  final List> _history = [];
+  String _partKey = 'head';
+  TouchAdjustTool _tool = TouchAdjustTool.none;
+  bool _showBones = true, _linkMode = false, _previewTalk = false, _previewBlink = false;
+  String? _linkSource;
+
+  @override
+  void initState() {
+    super.initState();
+    _draft = StudioCharacter(widget.character.id, widget.character.name, modelType: widget.character.modelType)
+      ..applyJson(widget.character.toJson());
+    _nameCtrl = TextEditingController(text: _draft.name);
+    _initialSnapshot = _draft.toJson();
+    _appliedSnapshot = Map<String, dynamic>.from(_initialSnapshot);
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  PartSlot _slot(String k) {
+    if (k.startsWith('mouth_')) return _draft.mouths[(int.tryParse(k.split('_').last) ?? 0).clamp(0, 7)];
+    if (k.startsWith('brow_')) return _draft.brows[(int.tryParse(k.split('_').last) ?? 0).clamp(0, 7)];
+    return switch (k) {
+      'hairBack' => _draft.hairBack,
+      'hairFront' => _draft.hairFront,
+      'beard' => _draft.beard,
+      'eyes' => _draft.eyes,
+      'eyesClosed' => _draft.eyesClosed,
+      'body' => _draft.body,
+      'rightUpperHand' => _draft.rightUpperHand,
+      'rightLowerHand' => _draft.rightLowerHand,
+      'leftUpperHand' => _draft.leftUpperHand,
+      'leftLowerHand' => _draft.leftLowerHand,
+      'rightUpperLeg' => _draft.rightUpperLeg,
+      'rightLowerLeg' => _draft.rightLowerLeg,
+      'leftUpperLeg' => _draft.leftUpperLeg,
+      'leftLowerLeg' => _draft.leftLowerLeg,
+      'vehicle' => _draft.vehicle,
+      'propR' => _draft.propR,
+      'propL' => _draft.propL,
+      'propMouth' => _draft.propMouth,
+      _ => _draft.head,
+    };
+  }
+
+  void _pushHist() {
+    _history.add(_draft.toJson());
+    if (_history.length > 30) _history.removeAt(0);
+  }
+
+  void _autoMatch() {
+    _pushHist();
+    final s = _slot(_partKey);
+    setState(() {
+      s.dx = 0;
+      s.dy = switch (_partKey) {
+        'head' => -68,
+        'body' => 10,
+        'rightUpperHand' => 34,
+        'leftUpperHand' => -34,
+        'rightLowerHand' || 'leftLowerHand' || 'rightLowerLeg' || 'leftLowerLeg' => 34,
+        'rightUpperLeg' => 52,
+        'leftUpperLeg' => 52,
+        _ => 0,
+      };
+      s.scaleX = 1;
+      s.scaleY = 1;
+      s.rotation = 0;
+    });
+  }
+
+  void _resetImage() {
+    _pushHist();
+    setState(() {
+      final s = _slot(_partKey);
+      s.path = null;
+      s.scaleX = 1;
+      s.scaleY = 1;
+      s.rotation = 0;
+      _tool = TouchAdjustTool.none;
+    });
+  }
+
+  void _cancel() => setState(() {
+        _draft.applyJson(_appliedSnapshot ?? _initialSnapshot);
+        _tool = TouchAdjustTool.none;
+      });
+
+  void _reply() {
+    if (_history.isEmpty) return;
+    setState(() => _draft.applyJson(_history.removeLast()));
+  }
+
+  void _apply() {
+    _appliedSnapshot = _draft.toJson();
+    setState(() => _tool = TouchAdjustTool.none);
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Part changes applied')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _slot(_partKey);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Character Builder (9:16)'),
+        actions: [
+          FilledButton.icon(
+            onPressed: () {
+              _draft.name = _nameCtrl.text.trim().isEmpty ? 'Cartoon Char' : _nameCtrl.text.trim();
+              Navigator.pop(context, _draft);
+            },
+            icon: const Icon(Icons.check, size: 16),
+            label: const Text('Save'),
+          ),
+        ],
+      ),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
+          child: TextField(
+            controller: _nameCtrl,
+            decoration: const InputDecoration(isDense: true, labelText: 'Character Name', border: OutlineInputBorder()),
+          ),
+        ),
+        SizedBox(
+          height: 36,
+          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 10), children: [
+            for (final t in IndianCharacterModelType.values)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  label: Text('${t.label} (${t.allowedPoses.length}V)', style: const TextStyle(fontSize: 11)),
+                  selected: _draft.modelType == t,
+                  onSelected: (_) => setState(() => _draft.setModelTypeSafe(t)),
+                ),
+              ),
+          ]),
+        ),
+        Expanded(
+          flex: 6,
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: 9 / 16,
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF131A26),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.amberAccent.withOpacity(0.45)),
+                ),
+                child: Stack(alignment: Alignment.center, children: [
+                  GestureDetector(
+                    onPanStart: (_) => _pushHist(),
+                    onPanUpdate: (d) => setState(() {
+                      if (_tool == TouchAdjustTool.scale) {
+                        final dl = (d.delta.dx + d.delta.dy) * 0.01;
+                        s.scaleX = (s.scaleX + dl).clamp(0.25, 3.0);
+                        s.scaleY = (s.scaleY + dl).clamp(0.25, 3.0);
+                      } else if (_tool == TouchAdjustTool.stretch) {
+                        s.scaleX = (s.scaleX + d.delta.dx * 0.012).clamp(0.25, 3.0);
+                        s.scaleY = (s.scaleY - d.delta.dy * 0.012).clamp(0.25, 3.0);
+                      } else {
+                        s.dx = (s.dx + d.delta.dx).clamp(-180, 180);
+                        s.dy = (s.dy + d.delta.dy).clamp(-160, 160);
+                      }
+                    }),
+                    child: _StudioWorkspaceState._drawCharStatic(_draft, _previewBlink, _previewTalk),
+                  ),
+                  if (_showBones)
+                    GestureDetector(
+                      onTapDown: (d) {
+                        final key = d.localPosition.dy < 130
+                            ? 'head'
+                            : (d.localPosition.dx < 110 ? 'leftUpperHand' : (d.localPosition.dx > 210 ? 'rightUpperHand' : 'body'));
+                        if (_linkMode) {
+                          if (_linkSource == null) {
+                            setState(() {
+                              _linkSource = key;
+                              _partKey = key;
+                            });
+                          } else {
+                            final a = _slot(_linkSource!), b = _slot(key);
+                            _pushHist();
+                            setState(() {
+                              b.dx = a.dx;
+                              b.dy = a.dy;
+                              _linkSource = null;
+                              _linkMode = false;
+                              _partKey = key;
+                            });
+                          }
+                        } else {
+                          setState(() => _partKey = key);
+                        }
+                      },
+                      child: CustomPaint(size: Size.infinite, painter: _RigBonesPainter(c: _draft, selectedKey: _partKey, linkSource: _linkSource)),
+                    ),
+                  Positioned(
+                    right: 6,
+                    top: 6,
+                    child: Column(children: [
+                      FilterChip(
+                        visualDensity: VisualDensity.compact,
+                        label: const Text('Talk', style: TextStyle(fontSize: 9)),
+                        selected: _previewTalk,
+                        onSelected: (v) => setState(() => _previewTalk = v),
+                      ),
+                      FilterChip(
+                        visualDensity: VisualDensity.compact,
+                        label: const Text('Blink', style: TextStyle(fontSize: 9)),
+                        selected: _previewBlink,
+                        onSelected: (v) => setState(() => _previewBlink = v),
+                      ),
+                    ]),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+        SizedBox(
+          height: 36,
+          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8), children: [
+            ActionChip(label: const Text('Auto Match'), onPressed: _autoMatch),
+            const SizedBox(width: 4),
+            ChoiceChip(
+              label: const Text('Scale'),
+              selected: _tool == TouchAdjustTool.scale,
+              onSelected: (_) => setState(() => _tool = _tool == TouchAdjustTool.scale ? TouchAdjustTool.none : TouchAdjustTool.scale),
+            ),
+            const SizedBox(width: 4),
+            ChoiceChip(
+              label: const Text('Stretch'),
+              selected: _tool == TouchAdjustTool.stretch,
+              onSelected: (_) => setState(() => _tool = _tool == TouchAdjustTool.stretch ? TouchAdjustTool.none : TouchAdjustTool.stretch),
+            ),
+            const SizedBox(width: 4),
+            ActionChip(label: const Text('Reset Image'), onPressed: _resetImage),
+            const SizedBox(width: 4),
+            ActionChip(label: const Text('Cancel'), onPressed: _cancel),
+            const SizedBox(width: 4),
+            ActionChip(label: const Text('Reply'), onPressed: _reply),
+            const SizedBox(width: 4),
+            FilledButton.tonal(onPressed: _apply, child: const Text('Apply')),
+            const SizedBox(width: 4),
+            FilterChip(label: const Text('Bones'), selected: _showBones, onSelected: (v) => setState(() => _showBones = v)),
+            const SizedBox(width: 4),
+            FilterChip(
+              label: Text(_linkMode ? 'Link Target...' : 'Link Bone'),
+              selected: _linkMode,
+              onSelected: (v) => setState(() {
+                _linkMode = v;
+                _linkSource = null;
+              }),
+            ),
+          ]),
+        ),
+        Expanded(
+          flex: 4,
+          child: ListView(padding: const EdgeInsets.all(10), children: [
+            Wrap(spacing: 5, runSpacing: 4, children: [
+              for (final k in _StudioWorkspaceState._allPartKeys)
+                ChoiceChip(label: Text(k), selected: _partKey == k, onSelected: (_) => setState(() => _partKey = k)),
+            ]),
+            const SizedBox(height: 6),
+            Row(children: [
+              FilledButton.icon(
+                onPressed: () async {
+                  final p = await widget.onPickImage();
+                  if (p == null) return;
+                  _pushHist();
+                  setState(() {
+                    s.path = p;
+                    s.visible = true;
+                  });
+                },
+                icon: const Icon(Icons.upload),
+                label: Text('PNG: $_partKey'),
+              ),
+              const SizedBox(width: 8),
+              FilterChip(
+                label: const Text('Visible'),
+                selected: s.visible,
+                onSelected: (v) {
+                  _pushHist();
+                  setState(() => s.visible = v);
+                },
+              ),
+            ]),
+            _rowSlider('X', s.dx, -160, 160, (v) => s.dx = v),
+            _rowSlider('Y', s.dy, -160, 160, (v) => s.dy = v),
+            _rowSlider('Scale X', s.scaleX, 0.25, 3.0, (v) => s.scaleX = v),
+            _rowSlider('Scale Y', s.scaleY, 0.25, 3.0, (v) => s.scaleY = v),
+            _rowSlider('Rotate', s.rotation, -3.14, 3.14, (v) => s.rotation = v),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _rowSlider(String l, double v, double min, double max, void Function(double) fn) => Row(children: [
+        SizedBox(width: 76, child: Text('$l: ${v.toStringAsFixed(1)}', style: const TextStyle(fontSize: 11))),
+        Expanded(
+          child: Slider(
+            value: v.clamp(min, max),
+            min: min,
+            max: max,
+            onChangeStart: (_) => _pushHist(),
+            onChanged: (nv) => setState(() => fn(nv)),
+          ),
+        ),
+      ]);
+}
 class _ToonStudioLogoPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
@@ -2787,7 +2822,6 @@ class _StudioPathMaskClipper extends CustomClipper<Path> {
   @override
   bool shouldReclip(covariant _StudioPathMaskClipper oldClipper) => oldClipper.mode != mode || oldClipper.progress != progress;
 }
-
 class _RigBonesPainter extends CustomPainter {
   final StudioCharacter c;
   final String selectedKey;
@@ -2865,3 +2899,5 @@ class _OverlayEffectPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _OverlayEffectPainter oldDelegate) => oldDelegate.frame != frame || oldDelegate.preset != preset;
 }
+
+  
