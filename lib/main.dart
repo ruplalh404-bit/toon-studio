@@ -2471,6 +2471,7 @@ class _CharacterBuilderScreenState extends State<CharacterBuilderScreen> {
   late Map<String, dynamic> _initialSnapshot;
   Map<String, dynamic>? _appliedSnapshot;
   final List> _history = [];
+  
   String _partKey = 'head';
   TouchAdjustTool _tool = TouchAdjustTool.none;
   bool _showBones = true, _linkMode = false, _previewTalk = false, _previewBlink = false;
