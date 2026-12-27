@@ -272,7 +272,9 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
   Future<void> _stopPlayback() async { _timer?.cancel(); _playingAudioPath = null; try { await _channel.invokeMethod('pauseAudio'); } catch (_) {} setState(() { _playing = false; _frame = 0; }); }
   void _stepFrame(int deltaFrames) => setState(() => _frame = (_frame + deltaFrames).clamp(0, _exportMinutes * 60 * _fps));
   Future<void> _snapshotPng() async { try { final b = _stageKey.currentContext?.findRenderObject() as RenderRepaintBoundary?; if (b == null) return; final img = await b.toImage(pixelRatio: 2.0); final bytes = await img.toByteData(format: ui.ImageByteFormat.png); if (bytes == null) return; final name = 'my_toon_${DateTime.now().millisecondsSinceEpoch}.png'; final f = File('${(await getTemporaryDirectory()).path}/$name')..writeAsBytesSync(bytes.buffer.asUint8List()); final saved = await _channel.invokeMethod<String>('savePngToGallery', {'path': f.path, 'name': name}); setState(() => _lastSaved = saved ?? 'Pictures/MyToonStudio/$name'); _toast('PNG saved'); } catch (e) { _toast('PNG error: $e'); } }
-      if (_rendering) return;
+       Future<void> _exportMp4() async {
+    
+         if (_rendering) return;
     final total = (_exportMinutes * 60 * _fps).clamp(30, 600);
     setState(() {
       _rendering = true;
