@@ -10,65 +10,125 @@ import 'package:path_provider/path_provider.dart';
 
 void main() => runApp(const MyToonStudioApp());
 
-enum StudioTab { parts, characters, library, layers, scenes, properties, audio, timeline, exportTab }
+enum StudioTab {
+  parts,
+  characters,
+  library,
+  layers,
+  scenes,
+  properties,
+  audio,
+  timeline,
+  exportTab,
+}
 
 enum StudioViewPose {
-  front('Front'), threeQuarterFront('3/4 Front'), side('Side'), threeQuarterBack('3/4 Back'), back('Back');
+  front('Front'),
+  threeQuarterFront('3/4 Front'),
+  side('Side'),
+  threeQuarterBack('3/4 Back'),
+  back('Back');
+
   final String label;
   const StudioViewPose(this.label);
 }
 
 enum IndianCharacterModelType {
-  cutoutPuppet2D('2D Indian Cutout Puppet'), cartoonCharacter2D('2D Indian Cartoon Character');
+  cutoutPuppet2D('2D Indian Cutout Puppet'),
+  cartoonCharacter2D('2D Indian Cartoon Character');
+
   final String label;
   const IndianCharacterModelType(this.label);
 }
 
 enum StudioLibraryFolder {
-  animations('Animations', '01_Animations'), characters('Characters', '02_Characters'),
-  birdFeeders('Bird Feeders', '03_Bird_Feeders'), animals('Animals', '04_Animals'),
-  humans('Humans', '05_Humans'), vehicles('Vehicles', '06_Vehicles'),
-  assembledRigs('Assembled Rigs', '07_Assembled_Rigs'), exports('Exports', '08_Exports');
-  final String label, folderName;
+  animations('Animations', '01_Animations'),
+  characters('Characters', '02_Characters'),
+  birdFeeders('Bird Feeders', '03_Bird_Feeders'),
+  animals('Animals', '04_Animals'),
+  humans('Humans', '05_Humans'),
+  vehicles('Vehicles', '06_Vehicles'),
+  assembledRigs('Assembled Rigs', '07_Assembled_Rigs'),
+  exports('Exports', '08_Exports');
+
+  final String label;
+  final String folderName;
   const StudioLibraryFolder(this.label, this.folderName);
 }
 
 enum TouchAdjustTool { none, scale, stretch }
+
 enum StudioMaskMode { none, circle, rrect, wipeH, wipeV }
 
 enum PathMoveMode {
-  none('Stay / No Path'), horizontal('Horizontal L/R'), vertical('Vertical Up/Down'),
-  up('Move Up'), down('Move Down'), diagonal('Diagonal'), circle('Circle / Arc'), waypoints('Waypoints');
+  none('Stay / No Path'),
+  horizontal('Horizontal L/R'),
+  vertical('Vertical Up/Down'),
+  up('Move Up'),
+  down('Move Down'),
+  diagonal('Diagonal'),
+  circle('Circle / Arc'),
+  waypoints('Waypoints');
+
   final String label;
   const PathMoveMode(this.label);
 }
 
 enum Emotion { neutral, talk, angry, silent, happy, sad, fear, surprised }
+
 enum ActionCategory { all, movement, talk, hands, sleep, vehicle }
 
 enum ActionPreset {
-  idle(ActionCategory.movement), stand(ActionCategory.movement), sit(ActionCategory.movement),
-  walk(ActionCategory.movement), run(ActionCategory.movement), animalwalk(ActionCategory.movement),
-  birdFlap(ActionCategory.movement), eat(ActionCategory.hands), drinkTea(ActionCategory.hands),
-  phoneCall(ActionCategory.hands), digHoe(ActionCategory.hands), cutGrass(ActionCategory.hands),
-  drawWell(ActionCategory.hands), carryBasket(ActionCategory.hands), pushCart(ActionCategory.hands),
-  sleep(ActionCategory.sleep), oxCart(ActionCategory.vehicle), cycle(ActionCategory.vehicle),
-  bikeRide(ActionCategory.vehicle), carDrive(ActionCategory.vehicle);
+  idle(ActionCategory.movement),
+  stand(ActionCategory.movement),
+  sit(ActionCategory.movement),
+  walk(ActionCategory.movement),
+  run(ActionCategory.movement),
+  animalwalk(ActionCategory.movement),
+  birdFlap(ActionCategory.movement),
+  eat(ActionCategory.hands),
+  drinkTea(ActionCategory.hands),
+  phoneCall(ActionCategory.hands),
+  digHoe(ActionCategory.hands),
+  cutGrass(ActionCategory.hands),
+  drawWell(ActionCategory.hands),
+  carryBasket(ActionCategory.hands),
+  pushCart(ActionCategory.hands),
+  sleep(ActionCategory.sleep),
+  oxCart(ActionCategory.vehicle),
+  cycle(ActionCategory.vehicle),
+  bikeRide(ActionCategory.vehicle),
+  carDrive(ActionCategory.vehicle);
+
   final ActionCategory category;
   const ActionPreset(this.category);
 }
 
 enum StageLayerType {
-  bg('BG'), character('Characters'), object('Objects'), looper('Loopers'),
-  overlay('Overlays'), vfx('VFX'), transition('Transitions');
+  bg('BG'),
+  character('Characters'),
+  object('Objects'),
+  looper('Loopers'),
+  overlay('Overlays'),
+  vfx('VFX'),
+  transition('Transitions');
+
   final String label;
   const StageLayerType(this.label);
 }
-
 class CameraKeyframe {
   final int frame;
-  final double zoom, panX, panY, shake;
-  const CameraKeyframe({required this.frame, required this.zoom, required this.panX, required this.panY, this.shake = 0});
+  final double zoom;
+  final double panX;
+  final double panY;
+  final double shake;
+  const CameraKeyframe({
+    required this.frame,
+    required this.zoom,
+    required this.panX,
+    required this.panY,
+    this.shake = 0,
+  });
 }
 
 class CustomKeyPose {
@@ -83,165 +143,465 @@ class StageLayerItem {
   StageLayerType type;
   String preset;
   String? path;
-  double dx, dy, scale, opacity, blur;
-  bool visible, locked;
+  double dx;
+  double dy;
+  double scale;
+  double opacity;
+  double blur;
+  bool visible;
+  bool locked;
+
   StageLayerItem({
-    required this.id, required this.title, required this.type, this.preset = 'none', this.path,
-    this.dx = 0, this.dy = 0, this.scale = 1.0, this.opacity = 1.0, this.blur = 0.0,
-    this.visible = true, this.locked = false,
+    required this.id,
+    required this.title,
+    required this.type,
+    this.preset = 'none',
+    this.path,
+    this.dx = 0,
+    this.dy = 0,
+    this.scale = 1.0,
+    this.opacity = 1.0,
+    this.blur = 0.0,
+    this.visible = true,
+    this.locked = false,
   });
+
   Map<String, dynamic> toJson() => {
-    'id': id, 'title': title, 'type': type.name, 'preset': preset, 'path': path,
-    'dx': dx, 'dy': dy, 'scale': scale, 'opacity': opacity, 'blur': blur, 'visible': visible, 'locked': locked,
-  };
+        'id': id,
+        'title': title,
+        'type': type.name,
+        'preset': preset,
+        'path': path,
+        'dx': dx,
+        'dy': dy,
+        'scale': scale,
+        'opacity': opacity,
+        'blur': blur,
+        'visible': visible,
+        'locked': locked,
+      };
+
   factory StageLayerItem.fromJson(Map<String, dynamic> m) => StageLayerItem(
-    id: (m['id'] as String?) ?? 'lyr_${DateTime.now().microsecondsSinceEpoch}',
-    title: (m['title'] as String?) ?? 'Layer',
-    type: StageLayerType.values.firstWhere((e) => e.name == m['type'], orElse: () => StageLayerType.object),
-    preset: (m['preset'] as String?) ?? 'none', path: m['path'] as String?,
-    dx: (m['dx'] as num?)?.toDouble() ?? 0, dy: (m['dy'] as num?)?.toDouble() ?? 0,
-    scale: (m['scale'] as num?)?.toDouble() ?? 1.0, opacity: (m['opacity'] as num?)?.toDouble() ?? 1.0,
-    blur: (m['blur'] as num?)?.toDouble() ?? 0.0, visible: (m['visible'] as bool?) ?? true, locked: (m['locked'] as bool?) ?? false,
-  );
+        id: (m['id'] as String?) ?? 'lyr_${DateTime.now().microsecondsSinceEpoch}',
+        title: (m['title'] as String?) ?? 'Layer',
+        type: StageLayerType.values.firstWhere(
+          (e) => e.name == m['type'],
+          orElse: () => StageLayerType.object,
+        ),
+        preset: (m['preset'] as String?) ?? 'none',
+        path: m['path'] as String?,
+        dx: (m['dx'] as num?)?.toDouble() ?? 0,
+        dy: (m['dy'] as num?)?.toDouble() ?? 0,
+        scale: (m['scale'] as num?)?.toDouble() ?? 1.0,
+        opacity: (m['opacity'] as num?)?.toDouble() ?? 1.0,
+        blur: (m['blur'] as num?)?.toDouble() ?? 0.0,
+        visible: (m['visible'] as bool?) ?? true,
+        locked: (m['locked'] as bool?) ?? false,
+      );
 }
 
 class TimelineClip {
   final String id;
   String title;
-  double startSec, durationSec;
+  double startSec;
+  double durationSec;
   String? path;
   bool greenBg;
   String? charId;
   StudioViewPose? poseOverride;
   ActionPreset? actionOverride;
+
   TimelineClip({
-    required this.id, required this.title, required this.startSec, required this.durationSec,
-    this.path, this.greenBg = false, this.charId, this.poseOverride, this.actionOverride,
+    required this.id,
+    required this.title,
+    required this.startSec,
+    required this.durationSec,
+    this.path,
+    this.greenBg = false,
+    this.charId,
+    this.poseOverride,
+    this.actionOverride,
   });
+
   double get endSec => startSec + durationSec;
+
   Map<String, dynamic> toJson() => {
-    'id': id, 'title': title, 'startSec': startSec, 'durationSec': durationSec, 'path': path,
-    'greenBg': greenBg, 'charId': charId, 'poseOverride': poseOverride?.name, 'actionOverride': actionOverride?.name,
-  };
+        'id': id,
+        'title': title,
+        'startSec': startSec,
+        'durationSec': durationSec,
+        'path': path,
+        'greenBg': greenBg,
+        'charId': charId,
+        'poseOverride': poseOverride?.name,
+        'actionOverride': actionOverride?.name,
+      };
+
   factory TimelineClip.fromJson(Map<String, dynamic> m) => TimelineClip(
-    id: (m['id'] as String?) ?? 'clip_${DateTime.now().microsecondsSinceEpoch}',
-    title: (m['title'] as String?) ?? 'Clip',
-    startSec: (m['startSec'] as num?)?.toDouble() ?? 0, durationSec: (m['durationSec'] as num?)?.toDouble() ?? 10,
-    path: m['path'] as String?, greenBg: (m['greenBg'] as bool?) ?? false, charId: m['charId'] as String?,
-    poseOverride: (m['poseOverride'] as String?) == null ? null : StudioViewPose.values.firstWhere((v) => v.name == m['poseOverride'], orElse: () => StudioViewPose.front),
-    actionOverride: (m['actionOverride'] as String?) == null ? null : ActionPreset.values.firstWhere((v) => v.name == m['actionOverride'], orElse: () => ActionPreset.idle),
-  );
+        id: (m['id'] as String?) ?? 'clip_${DateTime.now().microsecondsSinceEpoch}',
+        title: (m['title'] as String?) ?? 'Clip',
+        startSec: (m['startSec'] as num?)?.toDouble() ?? 0,
+        durationSec: (m['durationSec'] as num?)?.toDouble() ?? 10,
+        path: m['path'] as String?,
+        greenBg: (m['greenBg'] as bool?) ?? false,
+        charId: m['charId'] as String?,
+        poseOverride: (m['poseOverride'] as String?) == null
+            ? null
+            : StudioViewPose.values.firstWhere(
+                (v) => v.name == m['poseOverride'],
+                orElse: () => StudioViewPose.front,
+              ),
+        actionOverride: (m['actionOverride'] as String?) == null
+            ? null
+            : ActionPreset.values.firstWhere(
+                (v) => v.name == m['actionOverride'],
+                orElse: () => ActionPreset.idle,
+              ),
+      );
 }
 class PartSlot {
   String? path;
-  double dx, dy, scaleX, scaleY, rotation, opacity, blur;
+  double dx;
+  double dy;
+  double scaleX;
+  double scaleY;
+  double rotation;
+  double opacity;
+  double blur;
   bool visible;
-  PartSlot({this.path, this.dx = 0, this.dy = 0, this.scaleX = 1, this.scaleY = 1, this.rotation = 0, this.opacity = 1, this.blur = 0, this.visible = true});
-  PartSlot clone() => PartSlot(path: path, dx: dx, dy: dy, scaleX: scaleX, scaleY: scaleY, rotation: rotation, opacity: opacity, blur: blur, visible: visible);
-  Map<String, dynamic> toJson() => {'path': path, 'dx': dx, 'dy': dy, 'scaleX': scaleX, 'scaleY': scaleY, 'rotation': rotation, 'opacity': opacity, 'blur': blur, 'visible': visible};
+
+  PartSlot({
+    this.path,
+    this.dx = 0,
+    this.dy = 0,
+    this.scaleX = 1,
+    this.scaleY = 1,
+    this.rotation = 0,
+    this.opacity = 1,
+    this.blur = 0,
+    this.visible = true,
+  });
+
+  PartSlot clone() => PartSlot(
+        path: path,
+        dx: dx,
+        dy: dy,
+        scaleX: scaleX,
+        scaleY: scaleY,
+        rotation: rotation,
+        opacity: opacity,
+        blur: blur,
+        visible: visible,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'path': path,
+        'dx': dx,
+        'dy': dy,
+        'scaleX': scaleX,
+        'scaleY': scaleY,
+        'rotation': rotation,
+        'opacity': opacity,
+        'blur': blur,
+        'visible': visible,
+      };
+
   void applyJson(Map<String, dynamic>? m) {
     if (m == null) return;
-    path = m['path'] as String?; dx = (m['dx'] as num?)?.toDouble() ?? dx; dy = (m['dy'] as num?)?.toDouble() ?? dy;
-    scaleX = (m['scaleX'] as num?)?.toDouble() ?? scaleX; scaleY = (m['scaleY'] as num?)?.toDouble() ?? scaleY;
-    rotation = (m['rotation'] as num?)?.toDouble() ?? rotation; opacity = (m['opacity'] as num?)?.toDouble() ?? opacity;
-    blur = (m['blur'] as num?)?.toDouble() ?? blur; visible = (m['visible'] as bool?) ?? visible;
-  }
-}
-
-class StudioCharacter {
-  final String id;
-  String name, gender = 'Male';
-  IndianCharacterModelType modelType = IndianCharacterModelType.cutoutPuppet2D;
-  StudioViewPose viewPose = StudioViewPose.front;
-  PathMoveMode pathMode = PathMoveMode.none;
-  bool autoPoseDirection = false, pathGhostEnabled = false, flipLR = false, lipSync = true, autoBlink = true, forceBlink = false, pathLoop = true, visible = true, locked = false;
-  int blinkIntervalFrames = 90;
-  double pathRadius = 55, x = 0, y = 0, scaleX = 1, scaleY = 1, rotation = 0, opacity = 1, speed = 1, charBlur = 0;
-  final List<Offset> pathPoints = [const Offset(-110, 20), const Offset(0, -25), const Offset(110, 20)];
-  Emotion emotion = Emotion.neutral;
-  ActionPreset action = ActionPreset.idle;
-  final PartSlot hairBack = PartSlot(dy: -74, scaleX: 1.15, scaleY: 1.15), head = PartSlot(dy: -68), hairFront = PartSlot(dy: -84);
-  final PartSlot beard = PartSlot(dy: -46, visible: false), eyes = PartSlot(dy: -78), eyesClosed = PartSlot(dy: -78), body = PartSlot(dy: 10);
-  final PartSlot armL = PartSlot(dx: -34, dy: 14), armR = PartSlot(dx: 34, dy: 14), legL = PartSlot(dx: -20, dy: 82), legR = PartSlot(dx: 24, dy: 82);
-  final PartSlot vehicle = PartSlot(dx: 0, dy: 64, scaleX: 1.2, scaleY: 1.2, visible: false), propR = PartSlot(dx: 56, dy: 28, visible: false), propL = PartSlot(dx: -56, dy: 28, visible: false), propMouth = PartSlot(dx: 40, dy: -40, visible: false);
-  final List<PartSlot> mouths = List.generate(8, (_) => PartSlot(dy: -50));
-  final List<PartSlot> brows = List.generate(8, (_) => PartSlot(dy: -92));
-  final Map<String, String?> poseHeadPaths = {}, poseBodyPaths = {}, poseHairBackPaths = {};
-  StudioCharacter(this.id, this.name, {this.modelType = IndianCharacterModelType.cutoutPuppet2D});
-  bool get isBackFacing => viewPose == StudioViewPose.back || viewPose == StudioViewPose.threeQuarterBack;
-  PathMoveMode get effectivePathMode => !autoPoseDirection ? pathMode : switch (viewPose) {
-    StudioViewPose.front || StudioViewPose.side => PathMoveMode.horizontal,
-    StudioViewPose.threeQuarterFront || StudioViewPose.threeQuarterBack => PathMoveMode.diagonal,
-    StudioViewPose.back => PathMoveMode.vertical,
-  };
-  PartSlot activeMouth(bool talkOpen) => emotion == Emotion.silent ? mouths[3] : (emotion == Emotion.talk && lipSync ? mouths[talkOpen ? 1 : 0] : mouths[emotion.index.clamp(0, 7)]);
-  PartSlot activeBrow() => brows[emotion.index.clamp(0, 7)];
-  Map<String, dynamic> toJson() => {
-    'id': id, 'name': name, 'gender': gender, 'modelType': modelType.name, 'viewPose': viewPose.name, 'pathMode': pathMode.name,
-    'autoPoseDirection': autoPoseDirection, 'pathGhostEnabled': pathGhostEnabled, 'flipLR': flipLR, 'lipSync': lipSync,
-    'autoBlink': autoBlink, 'forceBlink': forceBlink, 'pathLoop': pathLoop, 'visible': visible, 'locked': locked,
-    'blinkIntervalFrames': blinkIntervalFrames, 'pathRadius': pathRadius,
-    'pathPoints': pathPoints.map((p) => {'dx': p.dx, 'dy': p.dy}).toList(),
-    'emotion': emotion.name, 'action': action.name, 'x': x, 'y': y, 'scaleX': scaleX, 'scaleY': scaleY,
-    'rotation': rotation, 'opacity': opacity, 'speed': speed, 'charBlur': charBlur,
-    'hairBack': hairBack.toJson(), 'head': head.toJson(), 'hairFront': hairFront.toJson(), 'beard': beard.toJson(),
-    'eyes': eyes.toJson(), 'eyesClosed': eyesClosed.toJson(), 'body': body.toJson(), 'armL': armL.toJson(), 'armR': armR.toJson(),
-    'legL': legL.toJson(), 'legR': legR.toJson(), 'vehicle': vehicle.toJson(), 'propR': propR.toJson(), 'propL': propL.toJson(), 'propMouth': propMouth.toJson(),
-    'mouths': mouths.map((e) => e.toJson()).toList(), 'brows': brows.map((e) => e.toJson()).toList(),
-    'poseHeadPaths': poseHeadPaths, 'poseBodyPaths': poseBodyPaths, 'poseHairBackPaths': poseHairBackPaths,
-  };
-  void applyJson(Map<String, dynamic> m) {
-    name = (m['name'] as String?) ?? name; gender = (m['gender'] as String?) ?? gender;
-    final modelName = m['modelType'] as String?;
-    if (modelName != null) modelType = IndianCharacterModelType.values.firstWhere((e) => e.name == modelName, orElse: () => IndianCharacterModelType.cutoutPuppet2D);
-    final poseName = (m['viewPose'] as String?) ?? (m['viewMode'] as String?);
-    if (poseName != null) viewPose = StudioViewPose.values.firstWhere((v) => v.name == poseName || v.label.toLowerCase() == poseName.toLowerCase(), orElse: () => StudioViewPose.front);
-    final modeName = m['pathMode'] as String?;
-    if (modeName != null) pathMode = PathMoveMode.values.firstWhere((e) => e.name == modeName, orElse: () => PathMoveMode.none);
-    autoPoseDirection = (m['autoPoseDirection'] as bool?) ?? autoPoseDirection; pathGhostEnabled = (m['pathGhostEnabled'] as bool?) ?? pathGhostEnabled;
-    flipLR = (m['flipLR'] as bool?) ?? flipLR; lipSync = (m['lipSync'] as bool?) ?? lipSync; autoBlink = (m['autoBlink'] as bool?) ?? autoBlink;
-    forceBlink = (m['forceBlink'] as bool?) ?? forceBlink; pathLoop = (m['pathLoop'] as bool?) ?? pathLoop;
-    visible = (m['visible'] as bool?) ?? visible; locked = (m['locked'] as bool?) ?? locked;
-    blinkIntervalFrames = (m['blinkIntervalFrames'] as num?)?.toInt() ?? blinkIntervalFrames; pathRadius = (m['pathRadius'] as num?)?.toDouble() ?? pathRadius;
-    final pts = m['pathPoints'] as List?;
-    if (pts != null && pts.isNotEmpty) pathPoints..clear()..addAll(pts.whereType().map((item) => Offset((item['dx'] as num?)?.toDouble() ?? 0, (item['dy'] as num?)?.toDouble() ?? 0)));
-    final emoName = m['emotion'] as String?;
-    if (emoName != null) emotion = Emotion.values.firstWhere((e) => e.name == emoName, orElse: () => Emotion.neutral);
-    final actName = m['action'] as String?;
-    if (actName != null) action = ActionPreset.values.firstWhere((e) => e.name == actName, orElse: () => ActionPreset.idle);
-    x = (m['x'] as num?)?.toDouble() ?? x; y = (m['y'] as num?)?.toDouble() ?? y;
-    scaleX = (m['scaleX'] as num?)?.toDouble() ?? scaleX; scaleY = (m['scaleY'] as num?)?.toDouble() ?? scaleY;
-    rotation = (m['rotation'] as num?)?.toDouble() ?? rotation; opacity = (m['opacity'] as num?)?.toDouble() ?? opacity;
-    speed = (m['speed'] as num?)?.toDouble() ?? speed; charBlur = (m['charBlur'] as num?)?.toDouble() ?? charBlur;
-    hairBack.applyJson(m['hairBack'] as Map<String, dynamic>?); head.applyJson(m['head'] as Map<String, dynamic>?); hairFront.applyJson(m['hairFront'] as Map<String, dynamic>?);
-    beard.applyJson(m['beard'] as Map<String, dynamic>?); eyes.applyJson(m['eyes'] as Map<String, dynamic>?); eyesClosed.applyJson(m['eyesClosed'] as Map<String, dynamic>?);
-    body.applyJson(m['body'] as Map<String, dynamic>?); armL.applyJson(m['armL'] as Map<String, dynamic>?); armR.applyJson(m['armR'] as Map<String, dynamic>?);
-    legL.applyJson(m['legL'] as Map<String, dynamic>?); legR.applyJson(m['legR'] as Map<String, dynamic>?); vehicle.applyJson(m['vehicle'] as Map<String, dynamic>?);
-    propR.applyJson(m['propR'] as Map<String, dynamic>?); propL.applyJson(m['propL'] as Map<String, dynamic>?); propMouth.applyJson(m['propMouth'] as Map<String, dynamic>?);
-    final mList = m['mouths'] as List?;
-    if (mList != null) for (int i = 0; i < 8 && i < mList.length; i++) mouths[i].applyJson(mList[i] as Map<String, dynamic>?);
-    final bList = m['brows'] as List?;
-    if (bList != null) for (int i = 0; i < 8 && i < bList.length; i++) brows[i].applyJson(bList[i] as Map<String, dynamic>?);
-    for (final entry in [('poseHeadPaths', poseHeadPaths), ('poseBodyPaths', poseBodyPaths), ('poseHairBackPaths', poseHairBackPaths)]) {
-      final raw = m[entry.$1];
-      if (raw is Map) { entry.$2.clear(); raw.forEach((k, v) => entry.$2[k.toString()] = v as String?); }
-    }
+    path = m['path'] as String?;
+    dx = (m['dx'] as num?)?.toDouble() ?? dx;
+    dy = (m['dy'] as num?)?.toDouble() ?? dy;
+    scaleX = (m['scaleX'] as num?)?.toDouble() ?? scaleX;
+    scaleY = (m['scaleY'] as num?)?.toDouble() ?? scaleY;
+    rotation = (m['rotation'] as num?)?.toDouble() ?? rotation;
+    opacity = (m['opacity'] as num?)?.toDouble() ?? opacity;
+    blur = (m['blur'] as num?)?.toDouble() ?? blur;
+    visible = (m['visible'] as bool?) ?? visible;
   }
 }
 
 class SceneItem {
-  String title; String? bgPath; bool greenBg; double bgScale, bgDx, bgDy, bgBlur;
-  SceneItem(this.title, {this.bgPath, this.greenBg = false, this.bgScale = 1.0, this.bgDx = 0, this.bgDy = 0, this.bgBlur = 0});
+  String title;
+  String? bgPath;
+  bool greenBg;
+  double bgScale;
+  double bgDx;
+  double bgDy;
+  double bgBlur;
+
+  SceneItem(
+    this.title, {
+    this.bgPath,
+    this.greenBg = false,
+    this.bgScale = 1.0,
+    this.bgDx = 0,
+    this.bgDy = 0,
+    this.bgBlur = 0,
+  });
 }
 
 class MyToonStudioApp extends StatelessWidget {
   const MyToonStudioApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false, title: 'My Toon Studio',
-    theme: ThemeData(colorSchemeSeed: Colors.deepPurple, useMaterial3: true, brightness: Brightness.dark),
-    home: const StudioWorkspace(),
-  );
+        debugShowCheckedModeBanner: false,
+        title: 'My Toon Studio',
+        theme: ThemeData(
+          colorSchemeSeed: Colors.deepPurple,
+          useMaterial3: true,
+          brightness: Brightness.dark,
+        ),
+        home: const StudioWorkspace(),
+      );
+}
+class StudioCharacter {
+  final String id;
+  String name;
+  String gender = 'Male';
+  IndianCharacterModelType modelType = IndianCharacterModelType.cutoutPuppet2D;
+  StudioViewPose viewPose = StudioViewPose.front;
+  PathMoveMode pathMode = PathMoveMode.none;
+  bool autoPoseDirection = false;
+  bool pathGhostEnabled = false;
+  bool flipLR = false;
+  bool lipSync = true;
+  bool autoBlink = true;
+  bool forceBlink = false;
+  bool pathLoop = true;
+  bool visible = true;
+  bool locked = false;
+  bool lockScaleXY = true;
+  bool shadowEnabled = false;
+  bool rimLightingEnabled = false;
+  double tearLevel = 0.0;
+  double brightness = 0.0;
+  double contrast = 1.0;
+  double saturation = 1.0;
+  int blinkIntervalFrames = 90;
+  double pathRadius = 55;
+  final List<Offset> pathPoints = [
+    const Offset(-110, 20),
+    const Offset(0, -25),
+    const Offset(110, 20),
+  ];
+  Emotion emotion = Emotion.neutral;
+  ActionPreset action = ActionPreset.idle;
+  double x = 0;
+  double y = 0;
+  double scaleX = 1;
+  double scaleY = 1;
+  double rotation = 0;
+  double opacity = 1;
+  double speed = 1;
+  double charBlur = 0;
+
+  final PartSlot hairBack = PartSlot(dy: -74, scaleX: 1.15, scaleY: 1.15);
+  final PartSlot head = PartSlot(dy: -68);
+  final PartSlot hairFront = PartSlot(dy: -84);
+  final PartSlot beard = PartSlot(dy: -46, visible: false);
+  final PartSlot eyes = PartSlot(dy: -78);
+  final PartSlot eyesClosed = PartSlot(dy: -78);
+  final PartSlot body = PartSlot(dy: 10);
+  final PartSlot armL = PartSlot(dx: -34, dy: 14);
+  final PartSlot armR = PartSlot(dx: 34, dy: 14);
+  final PartSlot legL = PartSlot(dx: -20, dy: 82);
+  final PartSlot legR = PartSlot(dx: 24, dy: 82);
+  final PartSlot vehicle = PartSlot(dx: 0, dy: 64, scaleX: 1.2, scaleY: 1.2, visible: false);
+  final PartSlot propR = PartSlot(dx: 56, dy: 28, visible: false);
+  final PartSlot propL = PartSlot(dx: -56, dy: 28, visible: false);
+  final PartSlot propMouth = PartSlot(dx: 40, dy: -40, visible: false);
+  final List<PartSlot> mouths = List.generate(8, (_) => PartSlot(dy: -50));
+  final List<PartSlot> brows = List.generate(8, (_) => PartSlot(dy: -92));
+  final Map<String, String?> poseHeadPaths = {};
+  final Map<String, String?> poseBodyPaths = {};
+  final Map<String, String?> poseHairBackPaths = {};
+
+  StudioCharacter(this.id, this.name, {this.modelType = IndianCharacterModelType.cutoutPuppet2D});
+
+  bool get isBackFacing =>
+      viewPose == StudioViewPose.back || viewPose == StudioViewPose.threeQuarterBack;
+
+  PathMoveMode get effectivePathMode {
+    if (!autoPoseDirection) return pathMode;
+    return switch (viewPose) {
+      StudioViewPose.front || StudioViewPose.side => PathMoveMode.horizontal,
+      StudioViewPose.threeQuarterFront || StudioViewPose.threeQuarterBack => PathMoveMode.diagonal,
+      StudioViewPose.back => PathMoveMode.vertical,
+    };
+  }
+
+  PartSlot activeMouth(bool talkOpen) {
+    if (emotion == Emotion.silent) return mouths[3];
+    if (emotion == Emotion.talk && lipSync) return mouths[talkOpen ? 1 : 0];
+    return mouths[emotion.index.clamp(0, 7)];
+  }
+
+  PartSlot activeBrow() => brows[emotion.index.clamp(0, 7)];
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'gender': gender,
+        'modelType': modelType.name,
+        'viewPose': viewPose.name,
+        'pathMode': pathMode.name,
+        'autoPoseDirection': autoPoseDirection,
+        'pathGhostEnabled': pathGhostEnabled,
+        'flipLR': flipLR,
+        'lipSync': lipSync,
+        'autoBlink': autoBlink,
+        'forceBlink': forceBlink,
+        'pathLoop': pathLoop,
+        'visible': visible,
+        'locked': locked,
+        'lockScaleXY': lockScaleXY,
+        'shadowEnabled': shadowEnabled,
+        'rimLightingEnabled': rimLightingEnabled,
+        'tearLevel': tearLevel,
+        'brightness': brightness,
+        'contrast': contrast,
+        'saturation': saturation,
+        'blinkIntervalFrames': blinkIntervalFrames,
+        'pathRadius': pathRadius,
+        'pathPoints': pathPoints.map((p) => {'dx': p.dx, 'dy': p.dy}).toList(),
+        'emotion': emotion.name,
+        'action': action.name,
+        'x': x,
+        'y': y,
+        'scaleX': scaleX,
+        'scaleY': scaleY,
+        'rotation': rotation,
+        'opacity': opacity,
+        'speed': speed,
+        'charBlur': charBlur,
+        'hairBack': hairBack.toJson(),
+        'head': head.toJson(),
+        'hairFront': hairFront.toJson(),
+        'beard': beard.toJson(),
+        'eyes': eyes.toJson(),
+        'eyesClosed': eyesClosed.toJson(),
+        'body': body.toJson(),
+        'armL': armL.toJson(),
+        'armR': armR.toJson(),
+        'legL': legL.toJson(),
+        'legR': legR.toJson(),
+        'vehicle': vehicle.toJson(),
+        'propR': propR.toJson(),
+        'propL': propL.toJson(),
+        'propMouth': propMouth.toJson(),
+        'mouths': mouths.map((e) => e.toJson()).toList(),
+        'brows': brows.map((e) => e.toJson()).toList(),
+        'poseHeadPaths': poseHeadPaths,
+        'poseBodyPaths': poseBodyPaths,
+        'poseHairBackPaths': poseHairBackPaths,
+      };
+
+  void applyJson(Map<String, dynamic> m) {
+    name = (m['name'] as String?) ?? name;
+    gender = (m['gender'] as String?) ?? gender;
+    final modelName = m['modelType'] as String?;
+    if (modelName != null) {
+      modelType = IndianCharacterModelType.values.firstWhere(
+        (e) => e.name == modelName,
+        orElse: () => IndianCharacterModelType.cutoutPuppet2D,
+      );
+    }
+    final poseName = (m['viewPose'] as String?) ?? (m['viewMode'] as String?);
+    if (poseName != null) {
+      viewPose = StudioViewPose.values.firstWhere(
+        (v) => v.name == poseName || v.label.toLowerCase() == poseName.toLowerCase(),
+        orElse: () => StudioViewPose.front,
+      );
+    }
+    final modeName = m['pathMode'] as String?;
+    if (modeName != null) {
+      pathMode = PathMoveMode.values.firstWhere(
+        (e) => e.name == modeName,
+        orElse: () => PathMoveMode.none,
+      );
+    }
+    autoPoseDirection = (m['autoPoseDirection'] as bool?) ?? autoPoseDirection;
+    pathGhostEnabled = (m['pathGhostEnabled'] as bool?) ?? pathGhostEnabled;
+    flipLR = (m['flipLR'] as bool?) ?? flipLR;
+    lipSync = (m['lipSync'] as bool?) ?? lipSync;
+    autoBlink = (m['autoBlink'] as bool?) ?? autoBlink;
+    forceBlink = (m['forceBlink'] as bool?) ?? forceBlink;
+    pathLoop = (m['pathLoop'] as bool?) ?? pathLoop;
+    visible = (m['visible'] as bool?) ?? visible;
+    locked = (m['locked'] as bool?) ?? locked;
+    lockScaleXY = (m['lockScaleXY'] as bool?) ?? lockScaleXY;
+    shadowEnabled = (m['shadowEnabled'] as bool?) ?? shadowEnabled;
+    rimLightingEnabled = (m['rimLightingEnabled'] as bool?) ?? rimLightingEnabled;
+    tearLevel = (m['tearLevel'] as num?)?.toDouble() ?? tearLevel;
+    brightness = (m['brightness'] as num?)?.toDouble() ?? brightness;
+    contrast = (m['contrast'] as num?)?.toDouble() ?? contrast;
+    saturation = (m['saturation'] as num?)?.toDouble() ?? saturation;
+    blinkIntervalFrames = (m['blinkIntervalFrames'] as num?)?.toInt() ?? blinkIntervalFrames;
+    pathRadius = (m['pathRadius'] as num?)?.toDouble() ?? pathRadius;
+    final pts = m['pathPoints'] as List?;
+    if (pts != null && pts.isNotEmpty) {
+      pathPoints
+        ..clear()
+        ..addAll(pts.whereType().map((item) => Offset(
+              (item['dx'] as num?)?.toDouble() ?? 0,
+              (item['dy'] as num?)?.toDouble() ?? 0,
+            )));
+    }
+    final emoName = m['emotion'] as String?;
+    if (emoName != null) {
+      emotion = Emotion.values.firstWhere((e) => e.name == emoName, orElse: () => Emotion.neutral);
+    }
+    final actName = m['action'] as String?;
+    if (actName != null) {
+      action = ActionPreset.values.firstWhere((e) => e.name == actName, orElse: () => ActionPreset.idle);
+    }
+    x = (m['x'] as num?)?.toDouble() ?? x;
+    y = (m['y'] as num?)?.toDouble() ?? y;
+    scaleX = (m['scaleX'] as num?)?.toDouble() ?? scaleX;
+    scaleY = (m['scaleY'] as num?)?.toDouble() ?? scaleY;
+    rotation = (m['rotation'] as num?)?.toDouble() ?? rotation;
+    opacity = (m['opacity'] as num?)?.toDouble() ?? opacity;
+    speed = (m['speed'] as num?)?.toDouble() ?? speed;
+    charBlur = (m['charBlur'] as num?)?.toDouble() ?? charBlur;
+    hairBack.applyJson(m['hairBack'] as Map<String, dynamic>?);
+    head.applyJson(m['head'] as Map<String, dynamic>?);
+    hairFront.applyJson(m['hairFront'] as Map<String, dynamic>?);
+    beard.applyJson(m['beard'] as Map<String, dynamic>?);
+    eyes.applyJson(m['eyes'] as Map<String, dynamic>?);
+    eyesClosed.applyJson(m['eyesClosed'] as Map<String, dynamic>?);
+    body.applyJson(m['body'] as Map<String, dynamic>?);
+    armL.applyJson(m['armL'] as Map<String, dynamic>?);
+    armR.applyJson(m['armR'] as Map<String, dynamic>?);
+    legL.applyJson(m['legL'] as Map<String, dynamic>?);
+    legR.applyJson(m['legR'] as Map<String, dynamic>?);
+    vehicle.applyJson(m['vehicle'] as Map<String, dynamic>?);
+    propR.applyJson(m['propR'] as Map<String, dynamic>?);
+    propL.applyJson(m['propL'] as Map<String, dynamic>?);
+    propMouth.applyJson(m['propMouth'] as Map<String, dynamic>?);
+    final mList = m['mouths'] as List?;
+    if (mList != null) {
+      for (int i = 0; i < 8 && i < mList.length; i++) {
+        mouths[i].applyJson(mList[i] as Map<String, dynamic>?);
+      }
+    }
+    final bList = m['brows'] as List?;
+    if (bList != null) {
+      for (int i = 0; i < 8 && i < bList.length; i++) {
+        brows[i].applyJson(bList[i] as Map<String, dynamic>?);
+      }
+    }
+    for (final entry in [
+      ('poseHeadPaths', poseHeadPaths),
+      ('poseBodyPaths', poseBodyPaths),
+      ('poseHairBackPaths', poseHairBackPaths),
+    ]) {
+      final raw = m[entry.$1];
+      if (raw is Map) {
+        entry.$2.clear();
+        raw.forEach((k, v) => entry.$2[k.toString()] = v as String?);
+      }
+    }
+  }
 }
 class StudioWorkspace extends StatefulWidget {
   const StudioWorkspace({super.key});
@@ -252,14 +612,18 @@ class StudioWorkspace extends StatefulWidget {
 class _StudioWorkspaceState extends State<StudioWorkspace> {
   static const _channel = MethodChannel('com.mytoonstudio/media');
   final GlobalKey _stageKey = GlobalKey();
+  final TextEditingController _animSearchCtrl = TextEditingController();
+
   StudioTab _tab = StudioTab.parts;
   ActionCategory _actionCat = ActionCategory.all;
   StudioLibraryFolder _activeFolder = StudioLibraryFolder.humans;
   TouchAdjustTool _touchTool = TouchAdjustTool.none;
   PartSlot? _draftSlot;
   String? _draftKey;
+
   bool _stageEmptyMode = true, _showBonesOverlay = true, _boneConnectMode = false, _maskEnabled = false, _animateMask = false, _camAnimEnabled = true, _playing = false, _rendering = false, _showPathOverlay = true, _loadingFolder = false;
   String? _boneLinkSource, _selectedClipId, _playingAudioPath, _audioPath;
+  String _animSearch = '';
   StudioMaskMode _maskMode = StudioMaskMode.none;
   double _maskSize = 0.92, _camShake = 0.0, _camZoom = 1.0, _volume = 0.85;
   Offset _camPan = Offset.zero;
@@ -506,7 +870,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     } catch (e) { _toast('MP4 error: $e'); } finally { setState(() { _rendering = false; _playing = false; }); }
   }
   String _fmtSec(int sec) => '${(sec ~/ 60).toString().padLeft(2, '0')}:${(sec % 60).toString().padLeft(2, '0')}';
-  @override void dispose() { _timer?.cancel(); try { _channel.invokeMethod('releaseAudio'); } catch (_) {} super.dispose(); }
+  @override void dispose() { _timer?.cancel(); _animSearchCtrl.dispose(); try { _channel.invokeMethod('releaseAudio'); } catch (_) {} super.dispose(); }
     @override
   Widget build(BuildContext context) {
     final c = _c, t = _playing ? _frame * 0.18 * c.speed : 0.0, talkOpen = _playing && (_frame % 10 < 5), blink = c.forceBlink || (c.autoBlink && (_frame % c.blinkIntervalFrames.clamp(20, 300) < 6));
@@ -528,7 +892,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       ),
       body: Column(children: [
         SizedBox(height: 32, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8), children: [
-          for (int i = 0; i < _chars.length; i++) Padding(padding: const EdgeInsets.only(right: 4), child: ChoiceChip(visualDensity: VisualDensity.compact, label: Text(_chars[i].name, style: const TextStyle(fontSize: 10)), selected: _selectedChar == i, onSelected: (_) => setState(() { _selectedChar = i; final m = _charClips.where((cl) => cl.charId == _chars[i].id).toList(); if (m.isNotEmpty) _selectedClipId = m.first.id; }))),
+          for (int i = 0; i < _chars.length; i++) Padding(padding: const EdgeInsets.only(right: 4), child: ChoiceChip(visualDensity: VisualDensity.compact, label: Text('V${i + 1}: ${_chars[i].name}', style: const TextStyle(fontSize: 10)), selected: _selectedChar == i, onSelected: (_) => setState(() { _selectedChar = i; final m = _charClips.where((cl) => cl.charId == _chars[i].id).toList(); if (m.isNotEmpty) _selectedClipId = m.first.id; }))),
           ActionChip(visualDensity: VisualDensity.compact, label: const Text('+ Puppet', style: TextStyle(fontSize: 10)), onPressed: () => _addSavedCharacterToStage(StudioCharacter('p_${DateTime.now().microsecondsSinceEpoch}', 'Puppet ${_chars.length + 1}', modelType: IndianCharacterModelType.cutoutPuppet2D))),
           const SizedBox(width: 4),
           ActionChip(visualDensity: VisualDensity.compact, label: const Text('+ Cartoon', style: TextStyle(fontSize: 10)), onPressed: () => _addSavedCharacterToStage(StudioCharacter('k_${DateTime.now().microsecondsSinceEpoch}', 'Cartoon ${_chars.length + 1}', modelType: IndianCharacterModelType.cartoonCharacter2D))),
@@ -536,8 +900,6 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
           ActionChip(visualDensity: VisualDensity.compact, label: const Text('Del Char', style: TextStyle(fontSize: 10)), onPressed: _chars.isEmpty ? null : _deleteSelectedCharacter),
           const SizedBox(width: 4),
           ActionChip(visualDensity: VisualDensity.compact, label: const Text('Clear Stage', style: TextStyle(fontSize: 10)), onPressed: _clearStageToEmpty),
-          const SizedBox(width: 8),
-          ActionChip(visualDensity: VisualDensity.compact, label: Text('Zoom ${_camZoom.toStringAsFixed(1)}x', style: const TextStyle(fontSize: 10)), onPressed: () => setState(() { _camZoom = 1.0; _camPan = Offset.zero; })),
         ])),
         SizedBox(height: 36, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8), children: [for (final tab in StudioTab.values) Padding(padding: const EdgeInsets.symmetric(horizontal: 3), child: ChoiceChip(label: Text(tab.name), selected: _tab == tab, onSelected: (_) => setState(() => _tab = tab)))])),
         Padding(
@@ -568,10 +930,11 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
             ),
           ),
         ),
+        _buildQuickActionStrip(),
         _buildTouchAdjustStrip(),
         _buildClipToolbar(),
         _buildDraggableTimeline(totalSec, curSec),
-        Expanded(flex: 4, child: SingleChildScrollView(padding: const EdgeInsets.symmetric(horizontal: 12), child: _buildTabPanel())),
+        Expanded(flex: 4, child: SingleChildScrollView(padding: const EdgeInsets.symmetric(horizontal: 10), child: _buildTabPanel())),
         Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 10), child: Row(children: [
           IconButton(onPressed: _rendering ? null : () => _stepFrame(-_fps), icon: const Icon(Icons.skip_previous)),
           Expanded(child: FilledButton.icon(onPressed: _rendering ? null : _togglePlay, icon: Icon(_playing ? Icons.pause : Icons.play_arrow), label: Text(_rendering ? 'Exporting MP4...' : (_playing ? 'Pause' : 'Play')))),
@@ -582,10 +945,22 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       ]),
     );
   }
-    Widget _buildTouchAdjustStrip() {
+    Widget _buildQuickActionStrip() => SizedBox(height: 32, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8), children: [
+    ActionChip(visualDensity: VisualDensity.compact, avatar: const Icon(Icons.tune, size: 13), label: const Text('Properties', style: TextStyle(fontSize: 10)), onPressed: () => setState(() => _tab = StudioTab.properties)),
+    const SizedBox(width: 4),
+    ActionChip(visualDensity: VisualDensity.compact, avatar: const Icon(Icons.animation, size: 13), label: const Text('Animations', style: TextStyle(fontSize: 10)), onPressed: () => setState(() => _tab = StudioTab.library)),
+    const SizedBox(width: 4),
+    ActionChip(visualDensity: VisualDensity.compact, avatar: const Icon(Icons.accessibility_new, size: 13), label: const Text('Props', style: TextStyle(fontSize: 10)), onPressed: () => setState(() => _tab = StudioTab.parts)),
+    const SizedBox(width: 4),
+    ActionChip(visualDensity: VisualDensity.compact, avatar: const Icon(Icons.face, size: 13), label: const Text('Control', style: TextStyle(fontSize: 10)), onPressed: () => setState(() => _tab = StudioTab.characters)),
+    const SizedBox(width: 4),
+    ActionChip(visualDensity: VisualDensity.compact, avatar: const Icon(Icons.layers, size: 13), label: const Text('Tracks (V1/V2)', style: TextStyle(fontSize: 10)), onPressed: () => setState(() => _tab = StudioTab.layers)),
+  ]));
+
+  Widget _buildTouchAdjustStrip() {
     final slot = _slotByKey(_c, _selectedPartKey);
-    return SizedBox(height: 36, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8), children: [
-      ActionChip(visualDensity: VisualDensity.compact, avatar: const Icon(Icons.auto_fix_high, size: 14), label: const Text('Auto Match', style: TextStyle(fontSize: 10)), onPressed: _autoMatchPart),
+    return SizedBox(height: 34, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8), children: [
+      ActionChip(visualDensity: VisualDensity.compact, avatar: const Icon(Icons.auto_fix_high, size: 13), label: const Text('Auto Match', style: TextStyle(fontSize: 10)), onPressed: _autoMatchPart),
       const SizedBox(width: 4),
       ChoiceChip(visualDensity: VisualDensity.compact, label: const Text('Scale', style: TextStyle(fontSize: 10)), selected: _touchTool == TouchAdjustTool.scale, onSelected: (_) { _ensureDraftSnapshot(); setState(() => _touchTool = _touchTool == TouchAdjustTool.scale ? TouchAdjustTool.none : TouchAdjustTool.scale); }),
       const SizedBox(width: 4),
@@ -665,137 +1040,109 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
   ]);
     Widget _buildTabPanel() {
     final c = _c, slot = _slotByKey(c, _selectedPartKey);
+    final filteredAnims = (_actionCat == ActionCategory.all ? ActionPreset.values : ActionPreset.values.where((x) => x.category == _actionCat)).where((a) => _animSearch.trim().isEmpty || a.name.toLowerCase().contains(_animSearch.trim().toLowerCase())).toList();
     return switch (_tab) {
       StudioTab.parts => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(spacing: 5, runSpacing: 4, children: [FilterChip(label: const Text('Bones Overlay'), selected: _showBonesOverlay, onSelected: (v) => setState(() => _showBonesOverlay = v)), FilterChip(label: Text(_boneConnectMode ? 'Tap Target Joint...' : 'Snap/Link Joints'), selected: _boneConnectMode, onSelected: (v) => setState(() { _boneConnectMode = v; _boneLinkSource = null; }))]),
-        const SizedBox(height: 4),
         Wrap(spacing: 6, runSpacing: 4, children: [for (final k in ['hairBack', 'head', 'hairFront', 'beard', 'eyes', 'eyesClosed', 'body', 'armL', 'armR', 'legL', 'legR', 'vehicle', 'propR', 'propL', 'propMouth']) ChoiceChip(label: Text(k), selected: _selectedPartKey == k, onSelected: (_) => _handleBoneTap(k))]),
-        const SizedBox(height: 6),
         Wrap(spacing: 6, children: [FilledButton.icon(onPressed: () => _attachPart(_selectedPartKey), icon: const Icon(Icons.add_photo_alternate), label: Text('PNG: $_selectedPartKey')), FilterChip(label: const Text('Visible'), selected: slot.visible, onSelected: (v) { _pushUndo(); setState(() => slot.visible = v); }), ActionChip(label: const Text('Save Rig'), onPressed: _saveNamedRigDialog)]),
         _slider('Part X', slot.dx, -160, 160, (v) => slot.dx = v), _slider('Part Y', slot.dy, -160, 160, (v) => slot.dy = v),
         _slider('Scale X', slot.scaleX, 0.25, 2.8, (v) => slot.scaleX = v), _slider('Scale Y', slot.scaleY, 0.25, 2.8, (v) => slot.scaleY = v), _slider('Blur', slot.blur, 0, 20, (v) => slot.blur = v),
       ]),
-      StudioTab.characters => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Model Type:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-        Wrap(spacing: 6, children: [for (final m in IndianCharacterModelType.values) ChoiceChip(label: Text(m.label), selected: c.modelType == m, onSelected: (_) { _pushUndo(); setState(() => c.modelType = m); })]),
-        const Text('5 View Poses:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-        Wrap(spacing: 5, runSpacing: 4, children: [for (final p in StudioViewPose.values) ChoiceChip(label: Text(p.label), selected: c.viewPose == p, onSelected: (_) { _pushUndo(); setState(() { c.viewPose = p; if (p == StudioViewPose.side) c.flipLR = false; if (c.poseHeadPaths[p.name] != null) c.head.path = c.poseHeadPaths[p.name]; if (c.poseBodyPaths[p.name] != null) c.body.path = c.poseBodyPaths[p.name]; if (c.poseHairBackPaths[p.name] != null) c.hairBack.path = c.poseHairBackPaths[p.name]; }); })]),
-        SwitchListTile(dense: true, title: const Text('Path Ghost Preview'), value: c.pathGhostEnabled, onChanged: (v) { _pushUndo(); setState(() => c.pathGhostEnabled = v); }),
-        SwitchListTile(dense: true, title: const Text('Auto Path by View Pose'), value: c.autoPoseDirection, onChanged: (v) { _pushUndo(); setState(() => c.autoPoseDirection = v); }),
-        Wrap(spacing: 6, children: [for (final g in ['Male', 'Female', 'Animal', 'Bird']) ChoiceChip(label: Text(g), selected: c.gender == g, onSelected: (_) { _pushUndo(); setState(() { c.gender = g; if (g == 'Female') c.beard.visible = false; }); })]),
-        Wrap(spacing: 6, children: [ActionChip(label: Text('Open Eyes PNG${c.eyes.path != null ? " ✓" : ""}'), onPressed: () => _attachPart('eyes')), ActionChip(label: Text('Blink/Closed PNG${c.eyesClosed.path != null ? " ✓" : ""}'), onPressed: () => _attachPart('eyesClosed'))]),
-        SwitchListTile(dense: true, title: const Text('Auto Eye Blink'), value: c.autoBlink, onChanged: (v) { _pushUndo(); setState(() => c.autoBlink = v); }),
-        SwitchListTile(dense: true, title: const Text('Test Blink (Closed Eye)'), value: c.forceBlink, onChanged: (v) { _pushUndo(); setState(() => c.forceBlink = v); }),
-        _slider('Blink Gap', c.blinkIntervalFrames.toDouble(), 25, 240, (v) => c.blinkIntervalFrames = v.round()),
-        SwitchListTile(dense: true, title: const Text('Beard (দাঁড়ি)'), value: c.beard.visible, onChanged: (v) { _pushUndo(); setState(() => c.beard.visible = v); }),
-        SwitchListTile(dense: true, title: const Text('Lip-Sync / Talk'), value: c.lipSync, onChanged: (v) { _pushUndo(); setState(() => c.lipSync = v); }),
-        SwitchListTile(dense: true, title: const Text('Flip L/R'), value: c.flipLR, onChanged: (v) { _pushUndo(); setState(() => c.flipLR = v); }),
-        Wrap(spacing: 4, runSpacing: 4, children: [for (final e in Emotion.values) ChoiceChip(label: Text(e.name), selected: c.emotion == e, onSelected: (_) { _pushUndo(); setState(() => c.emotion = e); })]),
-        Wrap(spacing: 4, children: [for (int i = 0; i < 8; i++) ActionChip(label: Text('M${i + 1}${c.mouths[i].path != null ? " ✓" : ""}'), onPressed: () => _attachPart('mouth_$i'))]),
-        Wrap(spacing: 4, children: [for (int i = 0; i < 8; i++) ActionChip(label: Text('B${i + 1}${c.brows[i].path != null ? " ✓" : ""}'), onPressed: () => _attachPart('brow_$i'))]),
+      StudioTab.characters => Column(children: [
+        ExpansionTile(initiallyExpanded: true, title: const Text('Model & 5 View Poses', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)), children: [
+          Wrap(spacing: 6, children: [for (final m in IndianCharacterModelType.values) ChoiceChip(label: Text(m.label), selected: c.modelType == m, onSelected: (_) { _pushUndo(); setState(() => c.modelType = m); })]),
+          Wrap(spacing: 5, runSpacing: 4, children: [for (final p in StudioViewPose.values) ChoiceChip(label: Text(p.label), selected: c.viewPose == p, onSelected: (_) { _pushUndo(); setState(() { c.viewPose = p; if (p == StudioViewPose.side) c.flipLR = false; if (c.poseHeadPaths[p.name] != null) c.head.path = c.poseHeadPaths[p.name]; if (c.poseBodyPaths[p.name] != null) c.body.path = c.poseBodyPaths[p.name]; if (c.poseHairBackPaths[p.name] != null) c.hairBack.path = c.poseHairBackPaths[p.name]; }); })]),
+          Wrap(spacing: 6, children: [for (final g in ['Male', 'Female', 'Animal', 'Bird']) ChoiceChip(label: Text(g), selected: c.gender == g, onSelected: (_) { _pushUndo(); setState(() { c.gender = g; if (g == 'Female') c.beard.visible = false; }); })]),
+          SwitchListTile(dense: true, title: const Text('Flip L/R'), value: c.flipLR, onChanged: (v) { _pushUndo(); setState(() => c.flipLR = v); }),
+          SwitchListTile(dense: true, title: const Text('Path Ghost Preview'), value: c.pathGhostEnabled, onChanged: (v) { _pushUndo(); setState(() => c.pathGhostEnabled = v); }),
+          SwitchListTile(dense: true, title: const Text('Auto Path by View Pose'), value: c.autoPoseDirection, onChanged: (v) { _pushUndo(); setState(() => c.autoPoseDirection = v); }),
+        ]),
+        ExpansionTile(initiallyExpanded: true, title: const Text('Bolna, Blink & Expressions', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)), children: [
+          Wrap(spacing: 6, children: [ActionChip(label: Text('Open Eyes PNG${c.eyes.path != null ? " ✓" : ""}'), onPressed: () => _attachPart('eyes')), ActionChip(label: Text('Blink/Closed PNG${c.eyesClosed.path != null ? " ✓" : ""}'), onPressed: () => _attachPart('eyesClosed'))]),
+          SwitchListTile(dense: true, title: const Text('Lip-Sync / Bolna'), value: c.lipSync, onChanged: (v) { _pushUndo(); setState(() => c.lipSync = v); }),
+          SwitchListTile(dense: true, title: const Text('Auto Eye Blink'), value: c.autoBlink, onChanged: (v) { _pushUndo(); setState(() => c.autoBlink = v); }),
+          SwitchListTile(dense: true, title: const Text('Test Blink (Closed Eye)'), value: c.forceBlink, onChanged: (v) { _pushUndo(); setState(() => c.forceBlink = v); }),
+          _slider('Blink Gap', c.blinkIntervalFrames.toDouble(), 25, 240, (v) => c.blinkIntervalFrames = v.round()),
+          _slider('Tears / Cry', c.tearLevel, 0, 1.0, (v) => c.tearLevel = v),
+          SwitchListTile(dense: true, title: const Text('Beard (দাঁড়ি)'), value: c.beard.visible, onChanged: (v) { _pushUndo(); setState(() => c.beard.visible = v); }),
+          Wrap(spacing: 4, runSpacing: 4, children: [for (final e in Emotion.values) ChoiceChip(label: Text(e.name), selected: c.emotion == e, onSelected: (_) { _pushUndo(); setState(() => c.emotion = e); })]),
+          Wrap(spacing: 4, children: [for (int i = 0; i < 8; i++) ActionChip(label: Text('M${i + 1}${c.mouths[i].path != null ? " ✓" : ""}'), onPressed: () => _attachPart('mouth_$i'))]),
+          Wrap(spacing: 4, children: [for (int i = 0; i < 8; i++) ActionChip(label: Text('B${i + 1}${c.brows[i].path != null ? " ✓" : ""}'), onPressed: () => _attachPart('brow_$i'))]),
+        ]),
       ]),
       StudioTab.library => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Separate Folders:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-        Wrap(spacing: 5, runSpacing: 4, children: [for (final f in StudioLibraryFolder.values) ChoiceChip(label: Text(f.label), selected: _activeFolder == f, onSelected: (_) async { setState(() => _activeFolder = f); await _refreshFolderFiles(); })]),
-        Text('Active Folder: ToonStudio_Library/${_activeFolder.folderName}', style: const TextStyle(fontSize: 11, color: Colors.amberAccent)),
-        Wrap(spacing: 6, children: [FilledButton.icon(onPressed: _saveCustomAnimationDialog, icon: const Icon(Icons.movie_edit, size: 16), label: const Text('Save Custom Anim')), OutlinedButton.icon(onPressed: _importIntoActiveFolder, icon: const Icon(Icons.upload_file, size: 16), label: const Text('Add to Folder')), IconButton(onPressed: _refreshFolderFiles, icon: const Icon(Icons.refresh, size: 18))]),
-        if (_customAnimations.isNotEmpty) Wrap(spacing: 5, runSpacing: 4, children: _customAnimations.keys.map((k) => ActionChip(label: Text('Anim: $k'), onPressed: () => _applyCustomAnimation(k))).toList()),
-        if (_loadingFolder) const Padding(padding: EdgeInsets.all(6), child: LinearProgressIndicator())
-        else if (_folderFiles.isEmpty) Text('Empty folder (${_activeFolder.folderName})', style: const TextStyle(fontSize: 11, color: Colors.white60))
-        else SizedBox(height: 105, child: ListView.builder(itemCount: _folderFiles.length, itemBuilder: (_, i) => ListTile(dense: true, leading: const Icon(Icons.insert_drive_file, size: 18), title: Text(_folderFiles[i].path.split('/').last, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)), onTap: () => _useFolderEntity(_folderFiles[i])))),
-        const Divider(),
-        Wrap(spacing: 5, runSpacing: 4, children: [for (final m in PathMoveMode.values) ChoiceChip(label: Text(m.label), selected: c.pathMode == m, onSelected: (_) { _pushUndo(); setState(() { c.autoPoseDirection = false; c.pathMode = m; }); })]),
-        _slider('Circle R', c.pathRadius, 15, 130, (v) => c.pathRadius = v),
-        Wrap(spacing: 6, children: [ActionChip(label: const Text('+ Waypoint'), onPressed: () { _pushUndo(); setState(() => c.pathPoints.add(Offset(c.x, c.y))); }), ActionChip(label: const Text('Reset Path'), onPressed: () { _pushUndo(); setState(() { c.x = 0; c.y = 0; c.pathPoints..clear()..addAll([const Offset(-110, 20), const Offset(0, -25), const Offset(110, 20)]); }); }), FilterChip(label: const Text('Loop Path'), selected: c.pathLoop, onSelected: (v) { _pushUndo(); setState(() => c.pathLoop = v); })]),
-        Wrap(spacing: 5, children: [for (final cat in ActionCategory.values) ChoiceChip(label: Text(cat.name), selected: _actionCat == cat, onSelected: (_) => setState(() => _actionCat = cat))]),
-        Wrap(spacing: 5, runSpacing: 4, children: [for (final a in (_actionCat == ActionCategory.all ? ActionPreset.values : ActionPreset.values.where((x) => x.category == _actionCat))) ChoiceChip(label: Text(a.name), selected: c.action == a, onSelected: (_) { _pushUndo(); setState(() { c.action = a; for (final cl in _charClips) if (cl.charId == c.id) cl.actionOverride = a; if (a == ActionPreset.carDrive || a == ActionPreset.bikeRide || a == ActionPreset.cycle || a == ActionPreset.oxCart || a == ActionPreset.pushCart) c.vehicle.visible = true; }); })]),
-        Wrap(spacing: 6, children: [ActionChip(label: const Text('R-Prop'), onPressed: () => _attachPart('propR')), ActionChip(label: const Text('L-Prop'), onPressed: () => _attachPart('propL')), ActionChip(label: const Text('Mouth Note/Bird'), onPressed: () => _attachPart('propMouth')), ActionChip(label: const Text('Car/Bike/Cart'), onPressed: () => _attachPart('vehicle'))]),
-        if (_namedRigs.isNotEmpty) Wrap(spacing: 6, children: _namedRigs.keys.map((k) => ActionChip(label: Text('Load: $k'), onPressed: () { _pushUndo(); setState(() { _stageEmptyMode = false; c.applyJson(Map<String, dynamic>.from(_namedRigs[k] as Map)); }); })).toList()),
+        ExpansionTile(initiallyExpanded: true, title: const Text('Animation Picker', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)), children: [
+          TextField(controller: _animSearchCtrl, decoration: const InputDecoration(isDense: true, prefixIcon: Icon(Icons.search, size: 18), hintText: 'Search animation...'), onChanged: (v) => setState(() => _animSearch = v)),
+          Wrap(spacing: 5, children: [for (final cat in ActionCategory.values) ChoiceChip(label: Text(cat.name), selected: _actionCat == cat, onSelected: (_) => setState(() => _actionCat = cat))]),
+          Wrap(spacing: 5, runSpacing: 4, children: [for (final a in filteredAnims) ChoiceChip(label: Text(a.name), selected: c.action == a, onSelected: (_) { _pushUndo(); setState(() { c.action = a; for (final cl in _charClips) if (cl.charId == c.id) cl.actionOverride = a; if (a == ActionPreset.carDrive || a == ActionPreset.bikeRide || a == ActionPreset.cycle || a == ActionPreset.oxCart || a == ActionPreset.pushCart) c.vehicle.visible = true; }); })]),
+          if (_customAnimations.isNotEmpty) Wrap(spacing: 5, runSpacing: 4, children: _customAnimations.keys.map((k) => ActionChip(label: Text('Anim: $k'), onPressed: () => _applyCustomAnimation(k))).toList()),
+        ]),
+        ExpansionTile(title: const Text('Folders & Props', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)), children: [
+          Wrap(spacing: 5, runSpacing: 4, children: [for (final f in StudioLibraryFolder.values) ChoiceChip(label: Text(f.label), selected: _activeFolder == f, onSelected: (_) async { setState(() => _activeFolder = f); await _refreshFolderFiles(); })]),
+          Wrap(spacing: 6, children: [FilledButton.icon(onPressed: _saveCustomAnimationDialog, icon: const Icon(Icons.movie_edit, size: 16), label: const Text('Save Custom Anim')), OutlinedButton.icon(onPressed: _importIntoActiveFolder, icon: const Icon(Icons.upload_file, size: 16), label: const Text('Add to Folder')), IconButton(onPressed: _refreshFolderFiles, icon: const Icon(Icons.refresh, size: 18))]),
+          if (_loadingFolder) const LinearProgressIndicator() else if (_folderFiles.isEmpty) Text('Empty (${_activeFolder.folderName})', style: const TextStyle(fontSize: 11)) else SizedBox(height: 95, child: ListView.builder(itemCount: _folderFiles.length, itemBuilder: (_, i) => ListTile(dense: true, title: Text(_folderFiles[i].path.split('/').last, style: const TextStyle(fontSize: 11)), onTap: () => _useFolderEntity(_folderFiles[i])))),
+          Wrap(spacing: 6, children: [ActionChip(label: const Text('R-Prop'), onPressed: () => _attachPart('propR')), ActionChip(label: const Text('L-Prop'), onPressed: () => _attachPart('propL')), ActionChip(label: const Text('Mouth Note/Bird'), onPressed: () => _attachPart('propMouth')), ActionChip(label: const Text('Car/Bike/Cart'), onPressed: () => _attachPart('vehicle'))]),
+        ]),
+        ExpansionTile(title: const Text('Path & Saved Rigs', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)), children: [
+          Wrap(spacing: 5, runSpacing: 4, children: [for (final m in PathMoveMode.values) ChoiceChip(label: Text(m.label), selected: c.pathMode == m, onSelected: (_) { _pushUndo(); setState(() { c.autoPoseDirection = false; c.pathMode = m; }); })]),
+          _slider('Circle R', c.pathRadius, 15, 130, (v) => c.pathRadius = v),
+          Wrap(spacing: 6, children: [ActionChip(label: const Text('+ Waypoint'), onPressed: () { _pushUndo(); setState(() => c.pathPoints.add(Offset(c.x, c.y))); }), ActionChip(label: const Text('Reset Path'), onPressed: () { _pushUndo(); setState(() { c.x = 0; c.y = 0; c.pathPoints..clear()..addAll([const Offset(-110, 20), const Offset(0, -25), const Offset(110, 20)]); }); }), FilterChip(label: const Text('Loop Path'), selected: c.pathLoop, onSelected: (v) { _pushUndo(); setState(() => c.pathLoop = v); })]),
+          if (_namedRigs.isNotEmpty) Wrap(spacing: 6, children: _namedRigs.keys.map((k) => ActionChip(label: Text('Load: $k'), onPressed: () { _pushUndo(); setState(() { _stageEmptyMode = false; c.applyJson(Map<String, dynamic>.from(_namedRigs[k] as Map)); }); })).toList()),
+        ]),
       ]),
       StudioTab.layers => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Character Tracks (V1, V2...):', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-        SizedBox(height: 170, child: ReorderableListView.builder(
-          itemCount: _chars.length,
-          onReorder: (oldIdx, newIdx) { _pushUndo(); setState(() { if (newIdx > oldIdx) newIdx -= 1; final item = _chars.removeAt(oldIdx); _chars.insert(newIdx, item); _selectedChar = newIdx; }); },
-          itemBuilder: (_, i) {
-            final ch = _chars[i];
-            return Card(key: ValueKey(ch.id), color: i == _selectedChar ? Colors.deepPurple.withOpacity(0.28) : null, child: ListTile(dense: true, leading: CircleAvatar(radius: 12, child: Text('V${i + 1}', style: const TextStyle(fontSize: 10))), title: Text(ch.name, style: const TextStyle(fontSize: 12)), subtitle: Text('${ch.action.name} • ${ch.viewPose.label}', style: const TextStyle(fontSize: 10)), onTap: () => setState(() => _selectedChar = i), trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(icon: Icon(ch.locked ? Icons.lock : Icons.lock_open, size: 17), onPressed: () => setState(() => ch.locked = !ch.locked)),
-              IconButton(icon: Icon(ch.visible ? Icons.visibility : Icons.visibility_off, size: 17), onPressed: () => setState(() => ch.visible = !ch.visible)),
-              IconButton(icon: const Icon(Icons.close, size: 17), onPressed: () => _deleteCharacterById(ch.id)),
-              const Icon(Icons.drag_handle, size: 17),
-            ])));
-          },
-        )),
-        const Divider(),
-        Wrap(spacing: 5, runSpacing: 4, children: [
-          ActionChip(label: const Text('+ Object PNG'), onPressed: () => _addStageLayer(StageLayerType.object, 'prop', 'Object')),
-          ActionChip(label: const Text('+ Gate'), onPressed: () => _addStageLayer(StageLayerType.object, 'gate', 'Gate')),
-          ActionChip(label: const Text('+ Tree'), onPressed: () => _addStageLayer(StageLayerType.object, 'tree', 'Tree')),
-          ActionChip(label: const Text('+ Birds Loop'), onPressed: () => _addStageLayer(StageLayerType.looper, 'birds', 'Birds Loop')),
-          ActionChip(label: const Text('+ Rain Overlay'), onPressed: () => _addStageLayer(StageLayerType.overlay, 'rain', 'Rain Overlay')),
-          ActionChip(label: const Text('+ Vignette VFX'), onPressed: () => _addStageLayer(StageLayerType.vfx, 'vignette', 'Vignette VFX')),
-          ActionChip(label: const Text('+ Fade Tr'), onPressed: () => _addStageLayer(StageLayerType.transition, 'fade', 'Fade Transition')),
-        ]),
-        Row(children: [IconButton(onPressed: () => _moveLayer(-1), icon: const Icon(Icons.arrow_upward)), IconButton(onPressed: () => _moveLayer(1), icon: const Icon(Icons.arrow_downward)), const SizedBox(width: 6), Expanded(child: Text('Selected: ${_activeLayer.title} (${_activeLayer.type.label})', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)))]),
-        for (int i = _layers.length - 1; i >= 0; i--) ListTile(dense: true, selected: _selectedLayerIdx == i, leading: Icon(_layers[i].visible ? Icons.visibility : Icons.visibility_off, size: 18), title: Text('${i + 1}. ${_layers[i].title}', style: const TextStyle(fontSize: 12)), subtitle: Text(_layers[i].type.label, style: const TextStyle(fontSize: 10)), onTap: () => setState(() => _selectedLayerIdx = i), trailing: Row(mainAxisSize: MainAxisSize.min, children: [IconButton(icon: Icon(_layers[i].locked ? Icons.lock : Icons.lock_open, size: 17), onPressed: () => setState(() => _layers[i].locked = !_layers[i].locked)), IconButton(icon: const Icon(Icons.toggle_on, size: 20), onPressed: () { _pushUndo(); setState(() => _layers[i].visible = !_layers[i].visible); })])),
-        _slider('Layer X', _activeLayer.dx, -220, 220, (v) => _activeLayer.dx = v), _slider('Layer Y', _activeLayer.dy, -140, 140, (v) => _activeLayer.dy = v),
-        _slider('Layer Scale', _activeLayer.scale, 0.3, 2.5, (v) => _activeLayer.scale = v), _slider('Layer Opacity', _activeLayer.opacity, 0.0, 1.0, (v) => _activeLayer.opacity = v),
+        SizedBox(height: 165, child: ReorderableListView.builder(itemCount: _chars.length, onReorder: (o, n) { _pushUndo(); setState(() { if (n > o) n -= 1; final item = _chars.removeAt(o); _chars.insert(n, item); _selectedChar = n; }); }, itemBuilder: (_, i) { final ch = _chars[i]; return Card(key: ValueKey(ch.id), color: i == _selectedChar ? Colors.deepPurple.withOpacity(0.28) : null, child: ListTile(dense: true, leading: CircleAvatar(radius: 12, child: Text('V${i + 1}', style: const TextStyle(fontSize: 10))), title: Text(ch.name, style: const TextStyle(fontSize: 12)), subtitle: Text('${ch.action.name} • ${ch.viewPose.label}', style: const TextStyle(fontSize: 10)), onTap: () => setState(() => _selectedChar = i), trailing: Row(mainAxisSize: MainAxisSize.min, children: [IconButton(icon: Icon(ch.locked ? Icons.lock : Icons.lock_open, size: 17), onPressed: () => setState(() => ch.locked = !ch.locked)), IconButton(icon: Icon(ch.visible ? Icons.visibility : Icons.visibility_off, size: 17), onPressed: () => setState(() => ch.visible = !ch.visible)), IconButton(icon: const Icon(Icons.close, size: 17), onPressed: () => _deleteCharacterById(ch.id)), const Icon(Icons.drag_handle, size: 17)]))); })),
+        Wrap(spacing: 5, runSpacing: 4, children: [ActionChip(label: const Text('+ Object PNG'), onPressed: () => _addStageLayer(StageLayerType.object, 'prop', 'Object')), ActionChip(label: const Text('+ Gate'), onPressed: () => _addStageLayer(StageLayerType.object, 'gate', 'Gate')), ActionChip(label: const Text('+ Tree'), onPressed: () => _addStageLayer(StageLayerType.object, 'tree', 'Tree')), ActionChip(label: const Text('+ Birds Loop'), onPressed: () => _addStageLayer(StageLayerType.looper, 'birds', 'Birds Loop')), ActionChip(label: const Text('+ Rain Overlay'), onPressed: () => _addStageLayer(StageLayerType.overlay, 'rain', 'Rain Overlay')), ActionChip(label: const Text('+ Vignette VFX'), onPressed: () => _addStageLayer(StageLayerType.vfx, 'vignette', 'Vignette VFX')), ActionChip(label: const Text('+ Fade Tr'), onPressed: () => _addStageLayer(StageLayerType.transition, 'fade', 'Fade Transition'))]),
+        for (int i = _layers.length - 1; i >= 0; i--) ListTile(dense: true, selected: _selectedLayerIdx == i, leading: Icon(_layers[i].visible ? Icons.visibility : Icons.visibility_off, size: 18), title: Text('${i + 1}. ${_layers[i].title}', style: const TextStyle(fontSize: 12)), onTap: () => setState(() => _selectedLayerIdx = i), trailing: Row(mainAxisSize: MainAxisSize.min, children: [IconButton(icon: Icon(_layers[i].locked ? Icons.lock : Icons.lock_open, size: 17), onPressed: () => setState(() => _layers[i].locked = !_layers[i].locked)), IconButton(icon: const Icon(Icons.toggle_on, size: 20), onPressed: () { _pushUndo(); setState(() => _layers[i].visible = !_layers[i].visible); })])),
+        _slider('Layer X', _activeLayer.dx, -220, 220, (v) => _activeLayer.dx = v), _slider('Layer Y', _activeLayer.dy, -140, 140, (v) => _activeLayer.dy = v), _slider('Layer Scale', _activeLayer.scale, 0.3, 2.5, (v) => _activeLayer.scale = v), _slider('Layer Opacity', _activeLayer.opacity, 0.0, 1.0, (v) => _activeLayer.opacity = v),
       ]),
-      StudioTab.scenes => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Path Mask:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+              StudioTab.scenes => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(spacing: 5, children: [for (final m in StudioMaskMode.values) ChoiceChip(label: Text(m.name), selected: _maskMode == m, onSelected: (_) => setState(() { _maskMode = m; _maskEnabled = m != StudioMaskMode.none; }))]),
         SwitchListTile(dense: true, title: const Text('Animate Mask'), value: _animateMask, onChanged: (v) => setState(() => _animateMask = v)),
         _slider('Mask Size', _maskSize, 0.25, 1.0, (v) => _maskSize = v),
-        SwitchListTile(dense: true, title: const Text('Green BG (Chroma Key)'), value: _scene.greenBg, onChanged: (v) { _pushUndo(); setState(() { _scene.greenBg = v; final cl = _activeClip('bg'); if (cl != null) cl.greenBg = v; }); }),
-        FilledButton.icon(onPressed: () async { final p = await _pickFile('image/*'); if (p != null) { _pushUndo(); setState(() { _scene.bgPath = p; _scene.greenBg = false; final cl = _activeClip('bg'); if (cl != null) { cl.path = p; cl.greenBg = false; cl.title = p.split('/').last; } }); } }, icon: const Icon(Icons.image), label: const Text('Attach / Replace BG PNG')),
-        _slider('BG Scale', _scene.bgScale, 0.5, 2.5, (v) => _scene.bgScale = v), _slider('BG Blur', _scene.bgBlur, 0, 14, (v) => _scene.bgBlur = v),
-        _slider('BG X', _scene.bgDx, -180, 180, (v) => _scene.bgDx = v), _slider('BG Y', _scene.bgDy, -120, 120, (v) => _scene.bgDy = v),
+        SwitchListTile(dense: true, title: const Text('Green BG'), value: _scene.greenBg, onChanged: (v) { _pushUndo(); setState(() { _scene.greenBg = v; final cl = _activeClip('bg'); if (cl != null) cl.greenBg = v; }); }),
+        FilledButton.icon(onPressed: () async { final p = await _pickFile('image/*'); if (p != null) { _pushUndo(); setState(() { _scene.bgPath = p; _scene.greenBg = false; final cl = _activeClip('bg'); if (cl != null) { cl.path = p; cl.greenBg = false; cl.title = p.split('/').last; } }); } }, icon: const Icon(Icons.image), label: const Text('Attach BG PNG')),
+        _slider('BG Scale', _scene.bgScale, 0.5, 2.5, (v) => _scene.bgScale = v), _slider('BG Blur', _scene.bgBlur, 0, 14, (v) => _scene.bgBlur = v), _slider('BG X', _scene.bgDx, -180, 180, (v) => _scene.bgDx = v), _slider('BG Y', _scene.bgDy, -120, 120, (v) => _scene.bgDy = v),
       ]),
       StudioTab.properties => Column(children: [
-        Wrap(spacing: 6, children: [FilterChip(label: const Text('Cam Anim'), selected: _camAnimEnabled, onSelected: (v) => setState(() => _camAnimEnabled = v)), ActionChip(label: Text('Add Cam Key (${_camKeys.length})'), onPressed: _addCameraKeyframe)]),
-        _slider('Cam Shake', _camShake, 0, 2.5, (v) => _camShake = v), _slider('Cam Zoom', _camZoom, 0.7, 2.5, (v) => _camZoom = v),
-        _slider('Cam X', _camPan.dx, -160, 160, (v) => _camPan = Offset(v, _camPan.dy)), _slider('Cam Y', _camPan.dy, -100, 100, (v) => _camPan = Offset(_camPan.dx, v)),
-        _slider('Pos X', c.x, -220, 220, (v) => c.x = v), _slider('Pos Y', c.y, -140, 140, (v) => c.y = v),
-        _slider('Scale X', c.scaleX, 0.3, 2.5, (v) => c.scaleX = v), _slider('Scale Y', c.scaleY, 0.3, 2.5, (v) => c.scaleY = v),
-        _slider('Rotation', c.rotation, -180, 180, (v) => c.rotation = v), _slider('Opacity', c.opacity, 0.1, 1.0, (v) => c.opacity = v),
-        _slider('Char Blur', c.charBlur, 0, 14, (v) => c.charBlur = v), _slider('Part Blur', slot.blur, 0, 20, (v) => slot.blur = v), _slider('Speed', c.speed, 0.3, 3.0, (v) => c.speed = v),
+        ExpansionTile(initiallyExpanded: true, title: Text('Transform: ${c.name}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)), children: [
+          _slider('Pos X', c.x, -220, 220, (v) => c.x = v), _slider('Pos Y', c.y, -140, 140, (v) => c.y = v),
+          SwitchListTile(dense: true, title: const Text('Lock Scale X/Y'), value: c.lockScaleXY, onChanged: (v) => setState(() => c.lockScaleXY = v)),
+          _slider('Scale X', c.scaleX, 0.3, 2.5, (v) { c.scaleX = v; if (c.lockScaleXY) c.scaleY = v; }),
+          _slider('Scale Y', c.scaleY, 0.3, 2.5, (v) { c.scaleY = v; if (c.lockScaleXY) c.scaleX = v; }),
+          _slider('Rotation', c.rotation, -180, 180, (v) => c.rotation = v), _slider('Speed', c.speed, 0.3, 3.0, (v) => c.speed = v),
+        ]),
+        ExpansionTile(initiallyExpanded: true, title: const Text('Effects & Color', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)), children: [
+          _slider('Opacity', c.opacity, 0.1, 1.0, (v) => c.opacity = v), _slider('Char Blur', c.charBlur, 0, 14, (v) => c.charBlur = v), _slider('Part Blur', slot.blur, 0, 20, (v) => slot.blur = v),
+          _slider('Brightness', c.brightness, -0.5, 0.5, (v) => c.brightness = v), _slider('Contrast', c.contrast, 0.5, 1.8, (v) => c.contrast = v), _slider('Saturation', c.saturation, 0.0, 2.0, (v) => c.saturation = v),
+          SwitchListTile(dense: true, title: const Text('Shadow'), value: c.shadowEnabled, onChanged: (v) => setState(() => c.shadowEnabled = v)),
+          SwitchListTile(dense: true, title: const Text('Rim Lighting'), value: c.rimLightingEnabled, onChanged: (v) => setState(() => c.rimLightingEnabled = v)),
+        ]),
+        ExpansionTile(title: const Text('Camera', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)), children: [
+          Wrap(spacing: 6, children: [FilterChip(label: const Text('Cam Anim'), selected: _camAnimEnabled, onSelected: (v) => setState(() => _camAnimEnabled = v)), ActionChip(label: Text('Add Cam Key (${_camKeys.length})'), onPressed: _addCameraKeyframe)]),
+          _slider('Cam Shake', _camShake, 0, 2.5, (v) => _camShake = v), _slider('Cam Zoom', _camZoom, 0.7, 2.5, (v) => _camZoom = v), _slider('Cam X', _camPan.dx, -160, 160, (v) => _camPan = Offset(v, _camPan.dy)), _slider('Cam Y', _camPan.dy, -100, 100, (v) => _camPan = Offset(_camPan.dx, v)),
+        ]),
       ]),
       StudioTab.audio => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        FilledButton.icon(onPressed: () async { final p = await _pickFile('audio/*'); if (p != null) { _pushUndo(); final n = p.split('/').last; setState(() { _audioPath = p; _audioName = n; final cl = _activeClip('audio'); if (cl != null) { cl.path = p; cl.title = n; } }); } }, icon: const Icon(Icons.audiotrack), label: const Text('Pick / Replace Audio')),
+        FilledButton.icon(onPressed: () async { final p = await _pickFile('audio/*'); if (p != null) { _pushUndo(); final n = p.split('/').last; setState(() { _audioPath = p; _audioName = n; final cl = _activeClip('audio'); if (cl != null) { cl.path = p; cl.title = n; } }); } }, icon: const Icon(Icons.audiotrack), label: const Text('Pick Audio')),
         _slider('Volume', _volume, 0, 1, (v) async { _volume = v; try { await _channel.invokeMethod('setVolume', {'volume': v}); } catch (_) {} }),
       ]),
       StudioTab.timeline => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Frame: $_frame / ${_exportMinutes * 60 * _fps}'),
         _slider('Scrub frame', _frame.toDouble(), 0, 1800, (v) => _frame = v.round()),
-        Wrap(spacing: 6, children: [
-          FilledButton.icon(onPressed: _captureCharKeyframe, icon: const Icon(Icons.key, size: 16), label: const Text('Capture Key')),
-          FilledButton.icon(onPressed: _addNextClip, icon: const Icon(Icons.add), label: const Text('Add Clip')),
-          OutlinedButton.icon(onPressed: _splitSelectedTrack, icon: const Icon(Icons.content_cut), label: const Text('Split')),
-          OutlinedButton.icon(onPressed: _replaceSelectedClip, icon: const Icon(Icons.swap_horiz), label: const Text('Replace')),
-          OutlinedButton.icon(onPressed: _deleteSelectedClip, icon: const Icon(Icons.delete_outline), label: const Text('Delete')),
-        ]),
+        Wrap(spacing: 6, children: [FilledButton.icon(onPressed: _captureCharKeyframe, icon: const Icon(Icons.key, size: 16), label: const Text('Key')), FilledButton.icon(onPressed: _addNextClip, icon: const Icon(Icons.add), label: const Text('Add')), OutlinedButton.icon(onPressed: _splitSelectedTrack, icon: const Icon(Icons.content_cut), label: const Text('Split')), OutlinedButton.icon(onPressed: _replaceSelectedClip, icon: const Icon(Icons.swap_horiz), label: const Text('Replace')), OutlinedButton.icon(onPressed: _deleteSelectedClip, icon: const Icon(Icons.delete_outline), label: const Text('Delete'))]),
         if (_keyPoses.isNotEmpty) Wrap(spacing: 5, children: _keyPoses.map((kp) => ActionChip(label: Text('Key @${kp.frame}'), onPressed: () => _applyKeyframe(kp))).toList()),
       ]),
       StudioTab.exportTab => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(spacing: 6, children: [for (final m in [1, 5, 10, 20]) ChoiceChip(label: Text('${m}m'), selected: _exportMinutes == m, onSelected: (_) => setState(() => _exportMinutes = m))]),
-        const SizedBox(height: 8),
-        Wrap(spacing: 6, children: [
-          FilledButton.icon(onPressed: _rendering ? null : _exportMp4, icon: const Icon(Icons.movie), label: Text(_rendering ? 'Exporting...' : 'MP4')),
-          OutlinedButton.icon(onPressed: _snapshotPng, icon: const Icon(Icons.image), label: const Text('PNG')),
-          OutlinedButton.icon(onPressed: _saveAssembledRigToFolder, icon: const Icon(Icons.folder_special), label: const Text('Save Assembled')),
-          OutlinedButton.icon(onPressed: _saveNamedRigDialog, icon: const Icon(Icons.bookmark_add), label: const Text('Save Named')),
-          OutlinedButton.icon(onPressed: _saveRigJson, icon: const Icon(Icons.save), label: const Text('Save Rig')),
-          OutlinedButton.icon(onPressed: _loadRigJson, icon: const Icon(Icons.folder_open), label: const Text('Load Rig')),
-        ]),
+        Wrap(spacing: 6, children: [FilledButton.icon(onPressed: _rendering ? null : _exportMp4, icon: const Icon(Icons.movie), label: Text(_rendering ? 'Exporting...' : 'MP4')), OutlinedButton.icon(onPressed: _snapshotPng, icon: const Icon(Icons.image), label: const Text('PNG')), OutlinedButton.icon(onPressed: _saveAssembledRigToFolder, icon: const Icon(Icons.folder_special), label: const Text('Save Assembled')), OutlinedButton.icon(onPressed: _saveNamedRigDialog, icon: const Icon(Icons.bookmark_add), label: const Text('Save Named')), OutlinedButton.icon(onPressed: _saveRigJson, icon: const Icon(Icons.save), label: const Text('Save Rig')), OutlinedButton.icon(onPressed: _loadRigJson, icon: const Icon(Icons.folder_open), label: const Text('Load Rig'))]),
         if (_lastSaved.isNotEmpty) Text('Saved: $_lastSaved', style: const TextStyle(fontSize: 11)),
       ]),
     };
     }
-    Widget _slider(String label, double val, double min, double max, void Function(double) onSet) => Row(children: [
-    SizedBox(width: 86, child: Text('$label: ${val.toStringAsFixed(1)}', style: const TextStyle(fontSize: 11))),
-    Expanded(child: Slider(value: val.clamp(min, max), min: min, max: max, onChangeStart: (_) => _pushUndo(), onChanged: (v) => setState(() => onSet(v)))),
-  ]);
+    Widget _slider(String label, double val, double min, double max, void Function(double) onSet) => Row(children: [SizedBox(width: 86, child: Text('$label: ${val.toStringAsFixed(1)}', style: const TextStyle(fontSize: 11))), Expanded(child: Slider(value: val.clamp(min, max), min: min, max: max, onChangeStart: (_) => _pushUndo(), onChanged: (v) => setState(() => onSet(v))))]);
 
   Widget _drawChar(StudioCharacter c, int idx, double t, bool blink, bool talkOpen) {
     final pulse = math.sin(t * 2.4);
@@ -812,8 +1159,11 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     final mouth = c.activeMouth(talkOpen), brow = c.activeBrow(), eyeSlot = blink && c.eyesClosed.path != null ? c.eyesClosed : c.eyes;
     final sideOffset = c.viewPose == StudioViewPose.side ? 12.0 : ((c.viewPose == StudioViewPose.threeQuarterFront || c.viewPose == StudioViewPose.threeQuarterBack) ? 6.0 : 0.0);
     final isCartoon = c.modelType == IndianCharacterModelType.cartoonCharacter2D;
+    final b = c.brightness * 255.0, ct = c.contrast, sa = c.saturation;
+    final r = 0.2126 * (1 - sa), g = 0.7152 * (1 - sa), bl = 0.0722 * (1 - sa);
+    final colorMatrix = <double>[(r + sa) * ct, g * ct, bl * ct, 0, b, r * ct, (g + sa) * ct, bl * ct, 0, b, r * ct, g * ct, (bl + sa) * ct, 0, b, 0, 0, 0, 1, 0];
 
-    return Opacity(opacity: c.opacity.clamp(0.05, 1.0), child: Transform.translate(offset: Offset(c.x, c.y + bob), child: Transform.rotate(angle: c.rotation * math.pi / 180 + bodyRot, child: Transform.scale(scaleX: (c.flipLR ? -1 : 1) * c.scaleX, scaleY: c.scaleY, child: Stack(alignment: Alignment.center, children: [
+    Widget charTree = Opacity(opacity: c.opacity.clamp(0.05, 1.0), child: Transform.translate(offset: Offset(c.x, c.y + bob), child: Transform.rotate(angle: c.rotation * math.pi / 180 + bodyRot, child: Transform.scale(scaleX: (c.flipLR ? -1 : 1) * c.scaleX, scaleY: c.scaleY, child: DecoratedBox(decoration: BoxDecoration(boxShadow: [if (c.shadowEnabled) const BoxShadow(color: Colors.black54, blurRadius: 16, offset: Offset(0, 12)), if (c.rimLightingEnabled) BoxShadow(color: Colors.amberAccent.withOpacity(0.45), blurRadius: 14, spreadRadius: 2)]), child: Stack(alignment: Alignment.center, children: [
       if (c.vehicle.visible) _slotLayer(c.vehicle, 180, 90, Colors.teal, 'VEHICLE', 0),
       _slotLayer(c.hairBack, 92, 92, Colors.brown.shade900, '', 0),
       _slotLayer(c.legL, 28, 66, isCartoon ? Colors.orange.shade700 : Colors.blueGrey.shade700, 'L-LEG', -armLA * 0.6),
@@ -824,6 +1174,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         _slotLayer(c.head, 82, 76, Colors.amber.shade300, 'HEAD', 0),
         if (!c.isBackFacing && c.gender != 'Female') Transform.translate(offset: Offset(sideOffset, 0), child: _slotLayer(c.beard, 66, 44, Colors.brown.shade800, 'BEARD', 0)),
         if (!c.isBackFacing) (eyeSlot.path != null ? Transform.translate(offset: Offset(sideOffset, 0), child: _slotLayer(eyeSlot, 54, 24, Colors.transparent, '', 0)) : Transform.translate(offset: Offset(c.eyes.dx + sideOffset, c.eyes.dy), child: Text(blink ? '--' : '• •', style: const TextStyle(fontWeight: FontWeight.bold)))),
+        if (!c.isBackFacing && c.tearLevel > 0.05) Transform.translate(offset: Offset(c.eyes.dx + sideOffset, c.eyes.dy + 12), child: Text('💧 💧', style: TextStyle(fontSize: 8 + c.tearLevel * 5))),
         if (!c.isBackFacing && brow.path != null) Transform.translate(offset: Offset(sideOffset, 0), child: _slotLayer(brow, 58, 16, Colors.transparent, '', 0)),
         if (!c.isBackFacing && mouth.path != null) Transform.translate(offset: Offset(sideOffset, 0), child: _slotLayer(mouth, 40, 20, Colors.transparent, '', 0)),
         _slotLayer(c.hairFront, 84, 58, c.isBackFacing ? Colors.brown.shade900 : Colors.brown.shade700, 'HAIR', 0),
@@ -832,7 +1183,8 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       if (c.propR.visible) _slotLayer(c.propR, 80, 80, Colors.amber, 'PROP-R', 0),
       if (c.propL.visible) _slotLayer(c.propL, 80, 80, Colors.cyan, 'PROP-L', 0),
       Transform.translate(offset: Offset(c.armR.dx + armRSX, c.armR.dy + armRSY), child: Transform.rotate(angle: armRA, alignment: Alignment.topCenter, child: _slotLayer(c.armR, 30, 68, isCartoon ? Colors.deepOrange : Colors.indigo.shade700, (c.gender == 'Bird' || c.gender == 'Animal') ? 'WING' : 'R-ARM', 0))),
-    ])))));
+    ]))))));
+    return ColorFiltered(colorFilter: ColorFilter.matrix(colorMatrix), child: charTree);
   }
 
   Widget _slotLayer(PartSlot s, double w, double h, Color fallback, String label, double angle) {
@@ -842,9 +1194,9 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     return Opacity(opacity: s.opacity.clamp(0.05, 1.0), child: Transform.translate(offset: Offset(s.dx, s.dy), child: Transform.rotate(angle: angle + s.rotation, alignment: Alignment.topCenter, child: child)));
   }
 }
+
 class _ToonStudioLogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
+  @override void paint(Canvas canvas, Size size) {
     canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(7)), Paint()..color = Colors.deepPurple.shade500);
     canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(4, 5, size.width - 8, size.height - 10), const Radius.circular(3)), Paint()..color = Colors.amberAccent..style = PaintingStyle.stroke..strokeWidth = 2);
     final p = Path()..moveTo(size.width * 0.42, size.height * 0.32)..lineTo(size.width * 0.72, size.height * 0.5)..lineTo(size.width * 0.42, size.height * 0.68)..close();
@@ -917,4 +1269,3 @@ class _OverlayEffectPainter extends CustomPainter {
   }
   @override bool shouldRepaint(covariant _OverlayEffectPainter oldDelegate) => oldDelegate.frame != frame || oldDelegate.preset != preset;
 }
-  
