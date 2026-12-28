@@ -543,7 +543,8 @@ class CharacterBuilderScreen extends StatefulWidget {
 class _CharacterBuilderScreenState extends State<CharacterBuilderScreen> {
   late StudioCharacter _draft;
   late TextEditingController _nameCtrl;
-  final List> _history = [];
+  final _history = [];
+
   Map<String, dynamic>? _appliedSnapshot;
 
   String _partKey = 'head';
