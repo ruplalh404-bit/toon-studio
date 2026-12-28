@@ -1213,7 +1213,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         SizedBox(width: 96, child: Text('$label: ${val.toStringAsFixed(2)}', style: const TextStyle(fontSize: 11))),
         Expanded(child: Slider(value: val.clamp(min, max), min: min, max: max, onChanged: (v) => setState(() => onSet(v)))),
       ]);
-    static Widget _drawCharStatic(StudioCharacter c, bool blink, bool talkOpen, {double t = 0}) {
+     Widget _drawCharStatic(StudioCharacter c, bool blink, bool talkOpen, {double t = 0}) {
     final pulse = math.sin(t * 2.4);
     double bob = pulse * 1.5, armLA = 0, armRA = 0, legLA = 0, legRA = 0, headTilt = 0, bodyRot = 0;
 
