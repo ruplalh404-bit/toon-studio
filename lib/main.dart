@@ -912,10 +912,13 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       }
       final lList = snap['layers'] as List?;
       if (lList != null) {
-        _layers
-          ..clear()
-          ..addAll(lList.whereType().map(StageLayerItem.fromJson));
-      }
+                _layers.clear();
+        for (final e in lList) {
+          if (e is Map) {
+            _layers.add(StageLayerItem.fromJson(Map<String, dynamic>.from(e)));
+          }
+        }
+        
     });
   }
 
