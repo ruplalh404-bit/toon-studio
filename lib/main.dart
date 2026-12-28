@@ -1412,7 +1412,7 @@ class _CharacterBuilderScreenState extends State<CharacterBuilderScreen> {
                       s.dx = (s.dx + d.delta.dx).clamp(-180, 180);
                       s.dy = (s.dy + d.delta.dy).clamp(-160, 160);
                     }),
-                    child: _StudioWorkspaceState._drawCharStatic(_draft, false, false),
+                    child: _drawCharStatic(_draft, false, false),
                   ),
                   if (_showBones) IgnorePointer(child: CustomPaint(size: Size.infinite, painter: _RigBonesPainter(c: _draft, selectedKey: _partKey))),
                 ]),
