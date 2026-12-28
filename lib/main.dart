@@ -897,30 +897,40 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     if (_undoStack.length > 25) _undoStack.removeAt(0);
   }
 
-  void _undo() {
+    void _undo() {
     if (_undoStack.isEmpty) return;
     final snap = jsonDecode(_undoStack.removeLast()) as Map<String, dynamic>;
     setState(() {
       _frame = (snap['frame'] as num?)?.toInt() ?? _frame;
-      _selectedChar = (snap['selectedChar'] as num?)?.toInt() ?? 0;
-      _selectedLayerIdx = (snap['selectedLayerIdx'] as num?)?.toInt() ?? 0;
+      _selectedChar = (snap['selectedChar'] as num?)?.toInt() ?? _selectedChar;
+      _selectedLayerIdx = (snap['selectedLayerIdx'] as num?)?.toInt() ?? _selectedLayerIdx;
       final cList = snap['chars'] as List?;
       if (cList != null) {
-        _chars
-          ..clear()
-          ..addAll(cList.whereType().map((m) => StudioCharacter(m['id']?.toString() ?? 'c', m['name']?.toString() ?? 'Char')..applyJson(m)));
+        _chars.clear();
+        for (final e in cList) {
+          if (e is Map) {
+            final m = Map<String, dynamic>.from(e);
+            _chars.add(
+              StudioCharacter(
+                m['id']?.toString() ?? 'c',
+                m['name']?.toString() ?? 'Char',
+              )..applyJson(m),
+            );
+          }
+        }
       }
       final lList = snap['layers'] as List?;
       if (lList != null) {
-                _layers.clear();
+        _layers.clear();
         for (final e in lList) {
           if (e is Map) {
             _layers.add(StageLayerItem.fromJson(Map<String, dynamic>.from(e)));
           }
         }
-        
+      }
     });
-  }
+    }
+  
 
   void _moveLayer(int delta) {
     final target = _selectedLayerIdx + delta;
