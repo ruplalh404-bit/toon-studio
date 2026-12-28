@@ -568,7 +568,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
   int _frame = 0, _exportMinutes = 1, _selectedChar = 0, _selectedScene = 0, _selectedLayerIdx = 0;
   Timer? _timer;
 
-  final List> _undoStack = [];
+  final _undoStack = [];
   final List<StudioCharacter> _savedChars = [];
   final List<StudioCharacter> _chars = [];
   final List<SceneItem> _scenes = [SceneItem('Scene 1')];
@@ -737,12 +737,14 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       final list = (snap['chars'] as List?) ?? const [];
       _chars
         ..clear()
-        ..addAll(list.whereType>().map((m) => StudioCharacter(m['id']?.toString() ?? 'c', m['name']?.toString() ?? 'Char')..applyJson(m)));
+              ..addAll(list.where((m) => m is Map).map((m) => StudioCharacter((m as Map)['id']?.toString() ?? 'c', m['name']?.toString() ?? 'Char')..applyJson(Map.from(m))));
       final lList = (snap['layers'] as List?) ?? const [];
       if (lList.isNotEmpty) {
         _layers
           ..clear()
-          ..addAll(lList.whereType>().map(StageLayerItem.fromJson));
+          ..addAll(lList.where((m) => m is Map).map((m) => StageLayerItem.fromJson(Map.from(m as Map))));
+      }
+      
       }
     });
   }
@@ -1328,9 +1330,9 @@ class CharacterBuilderScreen extends StatefulWidget {
 }
 
 class _CharacterBuilderScreenState extends State<CharacterBuilderScreen> {
-  late StudioCharacter _draft;
+     late StudioCharacter _draft;
   late TextEditingController _nameCtrl;
-  final List> _history = [];
+  final _history = [];
   String _partKey = 'head';
   bool _showBones = true;
 
