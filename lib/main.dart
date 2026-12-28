@@ -1319,7 +1319,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       ),
     );
   }
-}
+
 class CharacterBuilderScreen extends StatefulWidget {
   final StudioCharacter character;
   final Future<String?> Function() onPickImage;
