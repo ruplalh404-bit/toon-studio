@@ -729,7 +729,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     if (_undoStack.length > 40) _undoStack.removeAt(0);
   }
 
-  void _undo() {
+    void _undo() {
     if (_undoStack.isEmpty) return;
     final snap = _undoStack.removeLast();
     setState(() {
@@ -737,16 +737,15 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       final list = (snap['chars'] as List?) ?? const [];
       _chars
         ..clear()
-              ..addAll(list.where((m) => m is Map).map((m) => StudioCharacter((m as Map)['id']?.toString() ?? 'c', m['name']?.toString() ?? 'Char')..applyJson(Map.from(m))));
+        ..addAll(list.where((m) => m is Map).map((m) => StudioCharacter((m as Map)['id']?.toString() ?? 'c', m['name']?.toString() ?? 'Char')..applyJson(Map.from(m))));
       final lList = (snap['layers'] as List?) ?? const [];
       if (lList.isNotEmpty) {
         _layers
           ..clear()
           ..addAll(lList.where((m) => m is Map).map((m) => StageLayerItem.fromJson(Map.from(m as Map))));
       }
-      
-      }
     });
+    }
   }
 
   Future<String?> _pickFile(String mime) async {
