@@ -722,7 +722,7 @@ class _PathOverlayPainter extends CustomPainter {
     final c = Offset(size.width / 2, size.height / 2);
     final p = Paint()
       ..color = (highlight ? Colors.cyanAccent : Colors.amberAccent)
-          .withValues(alpha: 0.9)
+          .withOpacity(0.55)
       ..strokeWidth = highlight ? 2.6 : 2.0
       ..style = PaintingStyle.stroke;
     final path = Path()..moveTo(c.dx + points.first.dx, c.dy + points.first.dy);
@@ -750,7 +750,7 @@ class _OverlayEffectPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (preset != 'rain') return;
     final p = Paint()
-      ..color = Colors.lightBlueAccent.withValues(alpha: 0.55)
+      ..color = Colors.lightBlueAccent.withOpacity(0.55)
       ..strokeWidth = 1.2;
     for (int i = 0; i < 45; i++) {
       final x = ((i * 37 + frame * 5) % math.max(1, size.width.toInt())).toDouble();
