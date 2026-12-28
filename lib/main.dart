@@ -2808,7 +2808,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     return Opacity(opacity: s.opacity.clamp(0.05, 1.0), child: Transform.translate(offset: Offset(s.dx, s.dy), child: Transform.rotate(angle: angle + s.rotation, alignment: Alignment.topCenter, child: child)));
   }
     }
-      class CharacterBuilderScreen extends StatefulWidget {
+    class CharacterBuilderScreen extends StatefulWidget {
   final StudioCharacter character;
   final Future<String?> Function() onPickImage;
   const CharacterBuilderScreen({super.key, required this.character, required this.onPickImage});
