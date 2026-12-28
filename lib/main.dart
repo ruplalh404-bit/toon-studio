@@ -908,13 +908,13 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       if (cList != null) {
         _chars
           ..clear()
-          ..addAll(cList.whereType>().map((m) => StudioCharacter(m['id']?.toString() ?? 'c', m['name']?.toString() ?? 'Char')..applyJson(m)));
+          ..addAll(cList.whereType().map((m) => StudioCharacter(m['id']?.toString() ?? 'c', m['name']?.toString() ?? 'Char')..applyJson(m)));
       }
       final lList = snap['layers'] as List?;
       if (lList != null) {
         _layers
           ..clear()
-          ..addAll(lList.whereType>().map(StageLayerItem.fromJson));
+          ..addAll(lList.whereType().map(StageLayerItem.fromJson));
       }
     });
   }
