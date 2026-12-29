@@ -2144,8 +2144,8 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         ),
       ),
       const SizedBox(width: 4),
-      SizedBox(
-        height: 26,
+            SizedBox(
+        height: 22,
         child: OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -2154,8 +2154,8 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
             visualDensity: VisualDensity.compact,
           ),
           onPressed: _rendering ? null : _stopPlayback,
-          icon: const Icon(Icons.stop, size: 14),
-          label: const Text('Stop', style: TextStyle(fontSize: 11)),
+          icon: const Icon(Icons.stop, size: 13),
+          label: const Text('Stop', style: TextStyle(fontSize: 10)),
         ),
       ),
       IconButton(
@@ -2163,46 +2163,54 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         style: IconButton.styleFrom(
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: EdgeInsets.zero,
-          minimumSize: const Size(30, 26),
+          minimumSize: const Size(28, 22),
         ),
         padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(minWidth: 30, minHeight: 26),
+        constraints: const BoxConstraints(minWidth: 28, minHeight: 22),
         onPressed: _rendering ? null : () => _stepFrame(_fps),
-        icon: const Icon(Icons.skip_next, size: 17),
+        icon: const Icon(Icons.skip_next, size: 15),
       ),
-    ],
   ),
 ),
         
         
         
-                  MultiTrackTimelinePanel(
-            tracks: _studioTracks,
-            maxTracks: 15,
-            selectedIndex: _selectedStudioTrackIdx,
-            currentSec: curSec,
-            maxSec: totalSec,
-            onBeforeMutate: _pushUndo,
-            onSelectTrack: (i) => setState(() => _selectedStudioTrackIdx = i),
-            onAddTrack: _addStudioTrack,
-            onReorderTrack: (oldIdx, newIdx) => setState(() {
-              final item = _studioTracks.removeAt(oldIdx);
-              _studioTracks.insert(newIdx, item);
-              _selectedStudioTrackIdx = newIdx;
-            }),
-            onSeekSec: (sec) => setState(() => _frame = (sec * _fps).round()),
-          
-                    onSplitTrack: _splitStudioTrack,
-            onDeleteTrack: _deleteStudioTrack,
-            onTracksChanged: () => setState(() => _syncStudioTracksToStage()),
-          ),
-        Expanded(
-          flex: 7,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: _buildTabPanel(),
-          ),
+                        SizedBox(
+        height: 150,
+        child: MultiTrackTimelinePanel(
+          tracks: _studioTracks,
+          maxTracks: 15,
+          selectedIndex: _selectedStudioTrackIdx,
+          currentSec: curSec,
+          maxSec: totalSec,
+          onBeforeMutate: _pushUndo,
+          onSelectTrack: (i) => setState(() => _selectedStudioTrackIdx = i),
+          onAddTrack: _addStudioTrack,
+          onReorderTrack: (oldIdx, newIdx) => setState(() {
+            final item = _studioTracks.removeAt(oldIdx);
+            _studioTracks.insert(newIdx, item);
+            _selectedStudioTrackIdx = newIdx;
+          }),
+          onSeekSec: (sec) => setState(() => _frame = (sec * _fps).round()),
+          onSplitTrack: _splitStudioTrack,
+          onDeleteTrack: _deleteStudioTrack,
+          onTracksChanged: () => setState(() => _syncStudioTracksToStage()),
         ),
+      ),
+      
+        Expanded(
+  flex: 8,
+  child: SingleChildScrollView(
+    padding: EdgeInsets.fromLTRB(
+      10,
+      2,
+      10,
+      MediaQuery.of(context).padding.bottom + 12,
+    ),
+    child: _buildTabPanel(),
+  ),
+),
+      
        
       ]),
     );
