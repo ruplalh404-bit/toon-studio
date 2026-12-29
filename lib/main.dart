@@ -2170,7 +2170,8 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         onPressed: _rendering ? null : () => _stepFrame(_fps),
         icon: const Icon(Icons.skip_next, size: 15),
       ),
-  ),
+    ],
+  ), 
 ),
         
         
