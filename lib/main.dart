@@ -848,13 +848,59 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     ),
   ];
 
-  final List<TimelineClip> _bgClips = [
-    TimelineClip(id: 'bg1', title: 'Scene 1 BG', startSec: 0, durationSec: 20),
-  ];
-  final List<TimelineClip> _charClips = [];
-  final List<TimelineClip> _audioClips = [
-    TimelineClip(id: 'au1', title: 'None', startSec: 0, durationSec: 20),
-  ];
+  class StudioTrack {
+  final String id;
+  String label, kind;
+  Color color;
+  bool visible, locked;
+  final List<TimelineClip> clips;
+  StudioTrack({
+    required this.id, required this.label, required this.kind, required this.color,
+    this.visible = true, this.locked = false, List<TimelineClip>? clips,
+  }) : clips = clips ?? [];
+}
+
+final List<StudioTrack> _tracks = [
+  StudioTrack(id: 't_bg', label: 'V1 BG', kind: 'bg', color: Colors.teal, clips: [
+    TimelineClip(id: 'bg1', title: 'Scene 1', startSec: 0, durationSec: 12),
+  ]),
+  StudioTrack(id: 't_prop', label: 'V2 Prop', kind: 'prop', color: Colors.green),
+  StudioTrack(id: 't_char', label: 'V3 Char', kind: 'char', color: Colors.orange),
+  StudioTrack(id: 't_aud', label: 'A1 Aud', kind: 'audio', color: Colors.blueAccent, clips: [
+    TimelineClip(id: 'au1', title: 'None', startSec: 0, durationSec: 12),
+  ]),
+];
+
+int _activeTrackIdx = 2;
+String? _dragTrackId, _dragClipId;
+String _dragMode = 'move';
+double? _dragStartGlobalY, _dragStartDurationSec;
+int _dragOriginRowIdx = 0;
+
+List<TimelineClip> get _bgClips => _tracks.firstWhere((t) => t.kind == 'bg', orElse: () => _tracks.first).clips;
+List<TimelineClip> get _propClips => _tracks.firstWhere((t) => t.kind == 'prop', orElse: () => _tracks.first).clips;
+List<TimelineClip> get _charClips => _tracks.firstWhere((t) => t.kind == 'char', orElse: () => _tracks.first).clips;
+List<TimelineClip> get _audioClips => _tracks.firstWhere((t) => t.kind == 'audio', orElse: () => _tracks.first).clips;
+
+void _addNewTrack({String kind = 'char'}) {
+  _pushUndo();
+  final n = _tracks.length + 1;
+  final palette = [Colors.orange, Colors.purpleAccent, Colors.cyanAccent, Colors.pinkAccent, Colors.amber];
+  setState(() {
+    _tracks.add(StudioTrack(
+      id: 'trk_${DateTime.now().microsecondsSinceEpoch}_$n',
+      label: '${kind == 'audio' ? 'A' : 'V'}$n ${kind.toUpperCase()}',
+      kind: kind,
+      color: palette[(n - 1) % palette.length],
+    ));
+    _activeTrackIdx = _tracks.length - 1;
+  });
+}
+
+void _addTracksBatch(int count) {
+  for (int i = 0; i < count; i++) _addNewTrack(kind: (i % 4 == 3) ? 'audio' : 'char');
+}
+  
 
   StudioCharacter get _c => _chars.isEmpty
       ? StudioCharacter('empty', 'Empty')
@@ -1310,8 +1356,13 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       _bgClips..clear()..addAll(rc('bgClips', _bgClips));
       _charClips..clear()..addAll(rc('charClips', _charClips));
       _audioClips..clear()..addAll(rc('audioClips', _audioClips));
-      final list = snap['chars'] as List?;
-      if (list != null) {
+        List<TimelineClip> _clipsForTrack(String tr) {
+    if (_activeTrackIdx >= 0 && _activeTrackIdx < _tracks.length && _tracks[_activeTrackIdx].kind == tr) {
+      return _tracks[_activeTrackIdx].clips;
+    }
+    return _tracks.firstWhere((t) => t.kind == tr, orElse: () => _tracks.first).clips;
+        }
+      
         _chars
           ..clear()
           ..addAll(List.generate(list.length, (i) {
@@ -2443,39 +2494,123 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
           IgnorePointer(
             child: Opacity(
               opacity: 0.32,
-              child: Transform.translate(
-                offset: const Offset(38, -14),
-                child: _drawChar(ch, idx, t, blink, talkOpen),
-              ),
-            ),
+                Widget _buildDraggableTimeline(double totalSec, double curSec) => Container(
+        margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(color: const Color(0xFF111827), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white12)),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            Text('Tracks: ${_tracks.length}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.amberAccent)),
+            const Spacer(),
+            ActionChip(visualDensity: VisualDensity.compact, label: const Text('+ Track', style: TextStyle(fontSize: 9)), onPressed: () => _addNewTrack()),
+            const SizedBox(width: 4),
+            ActionChip(visualDensity: VisualDensity.compact, label: const Text('+10', style: TextStyle(fontSize: 9)), onPressed: () => _addTracksBatch(10)),
+            const SizedBox(width: 4),
+            ActionChip(visualDensity: VisualDensity.compact, label: const Text('+15', style: TextStyle(fontSize: 9)), onPressed: () => _addTracksBatch(15)),
+          ]),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: 138,
+            child: LayoutBuilder(builder: (context, box) {
+              const labelW = 96.0, rowH = 28.0, gapH = 3.0, stepH = rowH + gapH;
+              final trackW = math.max(120.0, box.maxWidth - labelW);
+              final maxSec = math.max(20.0, totalSec);
+              final playheadX = ((curSec / maxSec).clamp(0.0, 1.0)) * trackW;
+              return Stack(children: [
+                ListView.builder(
+                  itemCount: _tracks.length,
+                  itemBuilder: (context, r) {
+                    final trk = _tracks[r];
+                    final isActive = r == _activeTrackIdx;
+                    return Padding(
+                      padding: EdgeInsets.only(bottom: r == _tracks.length - 1 ? 0 : gapH),
+                      child: SizedBox(height: rowH, child: Row(children: [
+                        SizedBox(width: labelW, child: Row(children: [
+                          InkWell(onTap: () => setState(() => trk.visible = !trk.visible), child: Icon(trk.visible ? Icons.visibility : Icons.visibility_off, size: 12, color: Colors.white70)),
+                          const SizedBox(width: 3),
+                          InkWell(onTap: () => setState(() => trk.locked = !trk.locked), child: Icon(trk.locked ? Icons.lock : Icons.lock_open, size: 12, color: trk.locked ? Colors.amberAccent : Colors.white54)),
+                          const SizedBox(width: 4),
+                          Expanded(child: GestureDetector(
+                            onTap: () => setState(() { _activeTrackIdx = r; _activeTrack = trk.kind; }),
+                            child: Text(trk.label, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 9, fontWeight: isActive ? FontWeight.bold : FontWeight.normal, color: isActive ? Colors.amberAccent : Colors.white70)),
+                          )),
+                        ])),
+                        Expanded(child: Stack(children: [
+                          Container(decoration: BoxDecoration(color: Colors.white.withOpacity(isActive ? 0.05 : 0.02), borderRadius: BorderRadius.circular(4))),
+                          for (final cl in trk.clips)
+                            Positioned(
+                              left: ((cl.startSec / maxSec).clamp(0.0, 0.95)) * trackW,
+                              width: ((cl.durationSec / maxSec) * trackW).clamp(44.0, trackW),
+                              top: 0, bottom: 0,
+                              child: _dynamicClipBlock(trk: trk, rowIndex: r, stepH: stepH, cl: cl, maxSec: maxSec, trackW: trackW),
+                            ),
+                        ])),
+                      ])),
+                    );
+                  },
+                ),
+                Positioned(left: labelW + playheadX, top: 0, bottom: 0, child: IgnorePointer(child: Container(width: 2, color: Colors.redAccent))),
+              ]);
+            }),
           ),
-        ImageFiltered(
-          imageFilter: ui.ImageFilter.blur(sigmaX: ch.charBlur, sigmaY: ch.charBlur),
-          child: _drawChar(ch, idx, t, blink, talkOpen),
-        ),
-      ]),
+        ]),
+      );
+
+  Widget _dynamicClipBlock({required StudioTrack trk, required int rowIndex, required double stepH, required TimelineClip cl, required double maxSec, required double trackW}) {
+    final isSel = _selectedClipId == cl.id;
+    final boxW = ((cl.durationSec / maxSec) * trackW).clamp(44.0, trackW);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() { _activeTrackIdx = rowIndex; _activeTrack = trk.kind; _selectedClipId = cl.id; }),
+      onPanStart: (d) {
+        if (trk.locked) return;
+        _pushUndo();
+        _activeTrackIdx = rowIndex; _activeTrack = trk.kind; _selectedClipId = cl.id;
+        _dragTrackId = trk.id; _dragClipId = cl.id; _dragOriginRowIdx = rowIndex;
+        _dragStartGlobalY = d.globalPosition.dy; _dragStartDurationSec = cl.durationSec;
+        _dragMode = d.localPosition.dx <= 14 ? 'resizeL' : (d.localPosition.dx >= boxW - 14 ? 'resizeR' : 'move');
+      },
+      onPanUpdate: (d) {
+        final srcTrack = _tracks.firstWhere((t) => t.id == (_dragTrackId ?? trk.id), orElse: () => trk);
+        if (srcTrack.locked) return;
+        final idx = srcTrack.clips.indexWhere((x) => x.id == cl.id);
+        if (idx == -1) return;
+        final item = srcTrack.clips[idx];
+        setState(() {
+          final deltaSec = (d.delta.dx / trackW) * maxSec;
+          if (_dragMode == 'resizeR') {
+            item.durationSec = (item.durationSec + deltaSec).clamp(0.5, maxSec - item.startSec);
+          } else if (_dragMode == 'resizeL') {
+            final newStart = (item.startSec + deltaSec).clamp(0.0, item.endSec - 0.5);
+            item.durationSec = (item.endSec - newStart).clamp(0.5, maxSec);
+            item.startSec = newStart;
+          } else {
+            item.startSec = (item.startSec + deltaSec).clamp(0.0, maxSec - item.durationSec);
+            if (_dragStartGlobalY != null) {
+              final targetRow = (_dragOriginRowIdx + ((d.globalPosition.dy - _dragStartGlobalY!) / stepH).round()).clamp(0, _tracks.length - 1);
+              final targetTrack = _tracks[targetRow];
+              if (targetTrack.id != srcTrack.id && !targetTrack.locked) {
+                srcTrack.clips.removeAt(idx);
+                targetTrack.clips.add(item);
+                _dragTrackId = targetTrack.id; _activeTrackIdx = targetRow; _activeTrack = targetTrack.kind;
+              }
+            }
+          }
+        });
+      },
+      onPanEnd: (_) { _dragTrackId = null; _dragClipId = null; _dragStartGlobalY = null; _dragStartDurationSec = null; _dragMode = 'move'; },
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 1),
+        decoration: BoxDecoration(color: trk.color.withOpacity(isSel ? 0.62 : 0.34), border: Border.all(color: isSel ? Colors.amberAccent : trk.color, width: isSel ? 1.6 : 1.0), borderRadius: BorderRadius.circular(5)),
+        child: Row(children: [
+          Container(width: 12, color: Colors.white.withOpacity(0.18), child: const Icon(Icons.drag_indicator, size: 10, color: Colors.white70)),
+          Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(cl.title, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9)))),
+          Container(width: 12, color: Colors.white.withOpacity(0.18), child: const Icon(Icons.drag_indicator, size: 10, color: Colors.white70)),
+        ]),
+      ),
     );
   }
-
-  Widget _buildClipToolbar() => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        child: Row(children: [
-          for (final tr in [('bg', 'BG'), ('char', 'Char'), ('audio', 'Audio')])
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: ChoiceChip(
-                visualDensity: VisualDensity.compact,
-                label: Text(tr.$2, style: const TextStyle(fontSize: 10)),
-                selected: _activeTrack == tr.$1,
-                onSelected: (_) => setState(() => _activeTrack = tr.$1),
-              ),
-            ),
-          const Spacer(),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.add_box_outlined, size: 18),
-            onPressed: _addNextClip,
-          ),
+              
           IconButton(
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.content_cut, size: 18),
