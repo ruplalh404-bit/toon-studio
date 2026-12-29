@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'timeline_tracks.dart';
 
 void main() => runApp(const MyToonStudioApp());
 
@@ -855,7 +856,53 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
   final List<TimelineClip> _audioClips = [
     TimelineClip(id: 'au1', title: 'None', startSec: 0, durationSec: 20),
   ];
+  final List<StudioTrackItem> _studioTracks = [
+    StudioTrackItem(id: 't_bg', label: 'BG 1', kind: StudioTrackKind.bg, durationSec: 20),
+    StudioTrackItem(id: 't_obj', label: 'Tree / Obj 1', kind: StudioTrackKind.object, durationSec: 15),
+    StudioTrackItem(id: 't_ch', label: 'Char 1', kind: StudioTrackKind.character, durationSec: 15),
+    StudioTrackItem(id: 't_au', label: 'Audio 1', kind: StudioTrackKind.audio, durationSec: 20),
+  ];
+  int _selectedStudioTrackIdx = 0;
 
+  Future<void> _addStudioTrack(StudioTrackKind kind) async {
+    if (_studioTracks.length >= 15) return;
+    String? picked;
+    if (kind == StudioTrackKind.bg || kind == StudioTrackKind.object) {
+      picked = await _pickFile('image/*');
+    } else if (kind == StudioTrackKind.audio) {
+      picked = await _pickFile('audio/*');
+    }
+    _pushUndo();
+    setState(() {
+      final n = _studioTracks.length + 1;
+      final prefix = switch (kind) {
+        StudioTrackKind.bg => 'BG',
+        StudioTrackKind.character => 'Char',
+        StudioTrackKind.object => 'Tree/Obj',
+        StudioTrackKind.audio => 'Audio',
+      };
+      _studioTracks.add(StudioTrackItem(
+        id: 'trk_${DateTime.now().microsecondsSinceEpoch}',
+        label: '$prefix $n',
+        kind: kind,
+        path: picked,
+        startSec: _curSec,
+        durationSec: 12,
+      ));
+      _selectedStudioTrackIdx = _studioTracks.length - 1;
+      if (kind == StudioTrackKind.object) {
+        _layers.add(StageLayerItem(
+          id: 'lyr_${DateTime.now().microsecondsSinceEpoch}',
+          title: '$prefix $n',
+          type: StageLayerType.object,
+          path: picked,
+          pathEnabled: true,
+          pathMode: PathMoveMode.horizontal,
+        ));
+      }
+    });
+  }
+  
   StudioCharacter get _c => _chars.isEmpty
       ? StudioCharacter('empty', 'Empty')
       : _chars[_selectedChar.clamp(0, _chars.length - 1)];
@@ -2004,7 +2051,23 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         ),
         _buildStageTransformStrip(),
         _buildClipToolbar(),
-        _buildDraggableTimeline(totalSec, curSec),
+                  MultiTrackTimelinePanel(
+            tracks: _studioTracks,
+            maxTracks: 15,
+            selectedIndex: _selectedStudioTrackIdx,
+            currentSec: curSec,
+            maxSec: totalSec,
+            onBeforeMutate: _pushUndo,
+            onSelectTrack: (i) => setState(() => _selectedStudioTrackIdx = i),
+            onAddTrack: _addStudioTrack,
+            onReorderTrack: (oldIdx, newIdx) => setState(() {
+              final item = _studioTracks.removeAt(oldIdx);
+              _studioTracks.insert(newIdx, item);
+              _selectedStudioTrackIdx = newIdx;
+            }),
+            onSeekSec: (sec) => setState(() => _frame = (sec * _fps).round()),
+          ),
+        
         Expanded(
           flex: 4,
           child: SingleChildScrollView(
