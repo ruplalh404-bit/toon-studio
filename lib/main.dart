@@ -2176,19 +2176,6 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         
         
         
-Expanded(
-  flex: 8,
-  child: SingleChildScrollView(
-    padding: EdgeInsets.fromLTRB(
-      10,
-      2,
-      10,
-      MediaQuery.of(context).padding.bottom + 8,
-    ),
-    child: _buildTabPanel(),
-  ),
-),
-const SizedBox(height: 4),
 SizedBox(
   height: 145,
   child: MultiTrackTimelinePanel(
@@ -2211,6 +2198,20 @@ SizedBox(
     onTracksChanged: () => setState(() => _syncStudioTracksToStage()),
   ),
 ),
+const SizedBox(height: 4),
+Expanded(
+  flex: 8,
+  child: SingleChildScrollView(
+    padding: EdgeInsets.fromLTRB(
+      10,
+      2,
+      10,
+      MediaQuery.of(context).padding.bottom + 8,
+    ),
+    child: _buildTabPanel(),
+  ),
+),
+        
         
 
       
