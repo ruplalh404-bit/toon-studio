@@ -1377,7 +1377,6 @@ void _addTracksBatch(int count) {
             ((snap['selectedChar'] as num?)?.toInt() ?? 0).clamp(0, math.max(0, _chars.length - 1));
       }
     });
-  }
 
   void _moveLayer(int delta) {
     final target = _selectedLayerIdx + delta;
@@ -2495,7 +2494,7 @@ void _addTracksBatch(int count) {
           IgnorePointer(
             child: Opacity(
               opacity: 0.32,
-                Widget _buildDraggableTimeline(double totalSec, double curSec) => Container(
+                child: _buildDraggableTimeline(double totalSec, double curSec) => Container(
         margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(color: const Color(0xFF111827), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white12)),
