@@ -65,7 +65,7 @@ enum StudioLibraryFolder {
 
   final String label, folderName;
   const StudioLibraryFolder(this.label, this.folderName);
-}
+};
 
 enum TouchAdjustTool { none, move, scale, stretch }
 enum StudioMaskMode { none, circle, rrect, wipeH, wipeV }
@@ -82,7 +82,7 @@ enum PathMoveMode {
 
   final String label;
   const PathMoveMode(this.label);
-}
+};
 
 enum Emotion { neutral, talk, angry, silent, happy, sad, fear, surprised }
 enum ActionCategory { all, movement, talk, lips, hands, emotion, sleep, vehicle }
@@ -156,7 +156,7 @@ enum ActionPreset {
   final String title;
   final ActionCategory category;
   const ActionPreset(this.title, this.category);
-}
+};
 
 enum StageLayerType {
   bg('BG'),
@@ -169,7 +169,7 @@ enum StageLayerType {
 
   final String label;
   const StageLayerType(this.label);
-}
+};
 class CameraKeyframe {
   final int frame;
   final double zoom, panX, panY, shake;
