@@ -2177,7 +2177,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         
         
 SizedBox(
-  height: 145,
+  height: 125,
   child: MultiTrackTimelinePanel(
     tracks: _studioTracks,
     maxTracks: 15,
@@ -2211,6 +2211,15 @@ Expanded(
     child: _buildTabPanel(),
   ),
 ),
+          const SizedBox(height: 4),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: () => _openCharacterBuilder(createNew: true),
+            icon: const Icon(Icons.person_add_alt_1, size: 18),
+            label: const Text('Create New Character (9:16 Frame)'),
+          ),
+        ),
         
         
 
@@ -2783,12 +2792,8 @@ Expanded(
 
     return switch (_tab) {
       StudioTab.parts => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          FilledButton.icon(
-            onPressed: () => _openCharacterBuilder(createNew: true),
-            icon: const Icon(Icons.person_add_alt_1),
-            label: const Text('Create New Character (9:16 Frame)'),
-          ),
-          const SizedBox(height: 6),
+          
+          
           if (_savedChars.isNotEmpty)
             Wrap(
               spacing: 5,
