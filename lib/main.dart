@@ -2129,13 +2129,16 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
             onTracksChanged: () => setState(() => _syncStudioTracksToStage()),
           ),
         Expanded(
-          flex: 4,
+          flex: 3,
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: _buildTabPanel(),
           ),
         ),
-        Padding(
+       SafeArea(
+  top: false,
+  child:
+         Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
           child: Row(children: [
             IconButton(
@@ -2160,6 +2163,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
               icon: const Icon(Icons.skip_next),
             ),
           ]),
+         ),
         ),
       ]),
     );
