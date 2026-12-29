@@ -902,6 +902,63 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       }
     });
   }
+    void _syncStudioTracksToStage() {
+    final maxEnd = _studioTracks.fold<double>(
+      20.0,
+      (prev, t) => t.endSec > prev ? t.endSec : prev,
+    );
+    final maxFrame = (maxEnd * _fps).round().clamp(_fps * 5, _fps * 600);
+    if (_frame > maxFrame) {
+      _frame = maxFrame;
+    }
+
+    final bgTracks = _studioTracks.where((t) => t.kind == StudioTrackKind.bg).toList();
+    if (bgTracks.isNotEmpty && _bgClips.isNotEmpty) {
+      final totalBgEnd = bgTracks.fold<double>(0, (p, t) => t.endSec > p ? t.endSec : p);
+      _bgClips[0].durationSec = totalBgEnd.clamp(1.0, 600.0);
+    }
+
+    final audioTracks = _studioTracks.where((t) => t.kind == StudioTrackKind.audio).toList();
+    if (audioTracks.isNotEmpty && _audioClips.isNotEmpty) {
+      final totalAudioEnd = audioTracks.fold<double>(0, (p, t) => t.endSec > p ? t.endSec : p);
+      _audioClips[0].durationSec = totalAudioEnd.clamp(1.0, 600.0);
+    }
+  }
+
+  void _splitStudioTrack(int index, double splitSec) {
+    if (index < 0 || index >= _studioTracks.length) return;
+    final t = _studioTracks[index];
+    final firstDur = splitSec - t.startSec;
+    final secondDur = t.endSec - splitSec;
+    if (firstDur <= 0.2 || secondDur <= 0.2) return;
+    setState(() {
+      _studioTracks[index] = t.copyWith(durationSec: firstDur);
+      _studioTracks.insert(
+        index + 1,
+        t.copyWith(
+          id: '${t.id}_split_${DateTime.now().microsecondsSinceEpoch}',
+          label: '${t.label} (2)',
+          startSec: splitSec,
+          durationSec: secondDur,
+        ),
+      );
+      _selectedStudioTrackIdx = index + 1;
+      _syncStudioTracksToStage();
+    });
+  }
+
+  void _deleteStudioTrack(int index) {
+    if (index < 0 || index >= _studioTracks.length) return;
+    setState(() {
+      _studioTracks.removeAt(index);
+      if (_studioTracks.isEmpty) {
+        _selectedStudioTrackIdx = 0;
+      } else {
+        _selectedStudioTrackIdx = _selectedStudioTrackIdx.clamp(0, _studioTracks.length - 1);
+      }
+      _syncStudioTracksToStage();
+    });
+  }
   
   StudioCharacter get _c => _chars.isEmpty
       ? StudioCharacter('empty', 'Empty')
@@ -2067,6 +2124,9 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
             }),
             onSeekSec: (sec) => setState(() => _frame = (sec * _fps).round()),
           ),
+                    onSplitTrack: _splitStudioTrack,
+            onDeleteTrack: _deleteStudioTrack,
+            onTracksChanged: () => setState(() => _syncStudioTracksToStage()),
         
         Expanded(
           flex: 4,
