@@ -753,6 +753,17 @@ class StudioWorkspace extends StatefulWidget {
   @override
   State<StudioWorkspace> createState() => _StudioWorkspaceState();
 }
+class StudioTrack {
+  final String id;
+  String label, kind;
+  Color color;
+  bool visible, locked;
+  final List<TimelineClip> clips;
+  StudioTrack({
+    required this.id, required this.label, required this.kind, required this.color,
+    this.visible = true, this.locked = false, List<TimelineClip>? clips,
+  }) : clips = clips ?? [];
+}
 
 class _StudioWorkspaceState extends State<StudioWorkspace> {
   static const _channel = MethodChannel('com.mytoonstudio/media');
@@ -848,17 +859,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     ),
   ];
 
-  class StudioTrack {
-  final String id;
-  String label, kind;
-  Color color;
-  bool visible, locked;
-  final List<TimelineClip> clips;
-  StudioTrack({
-    required this.id, required this.label, required this.kind, required this.color,
-    this.visible = true, this.locked = false, List<TimelineClip>? clips,
-  }) : clips = clips ?? [];
-}
+  
 
 final List<StudioTrack> _tracks = [
   StudioTrack(id: 't_bg', label: 'V1 BG', kind: 'bg', color: Colors.teal, clips: [
