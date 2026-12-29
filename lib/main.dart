@@ -2109,26 +2109,29 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         _buildStageTransformStrip(),
         _buildClipToolbar(),
         Padding(
-  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
   child: Row(
     children: [
       IconButton(
         visualDensity: VisualDensity.compact,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(minWidth: 34, minHeight: 30),
+        constraints: const BoxConstraints(minWidth: 30, minHeight: 26),
         onPressed: _rendering ? null : () => _stepFrame(-_fps),
-        icon: const Icon(Icons.skip_previous, size: 18),
+        icon: const Icon(Icons.skip_previous, size: 17),
       ),
       Expanded(
         child: SizedBox(
-          height: 30,
+          height: 26,
           child: FilledButton.icon(
             style: FilledButton.styleFrom(
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              minimumSize: Size.zero,
               padding: const EdgeInsets.symmetric(horizontal: 6),
               visualDensity: VisualDensity.compact,
             ),
             onPressed: _rendering ? null : _togglePlay,
-            icon: Icon(_playing ? Icons.pause : Icons.play_arrow, size: 16),
+            icon: Icon(_playing ? Icons.pause : Icons.play_arrow, size: 15),
             label: Text(
               _rendering ? 'Exporting...' : (_playing ? 'Pause' : 'Play'),
               style: const TextStyle(fontSize: 11),
@@ -2138,27 +2141,31 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       ),
       const SizedBox(width: 4),
       SizedBox(
-        height: 30,
+        height: 26,
         child: OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            minimumSize: Size.zero,
             padding: const EdgeInsets.symmetric(horizontal: 6),
             visualDensity: VisualDensity.compact,
           ),
           onPressed: _rendering ? null : _stopPlayback,
-          icon: const Icon(Icons.stop, size: 15),
+          icon: const Icon(Icons.stop, size: 14),
           label: const Text('Stop', style: TextStyle(fontSize: 11)),
         ),
       ),
       IconButton(
         visualDensity: VisualDensity.compact,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(minWidth: 34, minHeight: 30),
+        constraints: const BoxConstraints(minWidth: 30, minHeight: 26),
         onPressed: _rendering ? null : () => _stepFrame(_fps),
-        icon: const Icon(Icons.skip_next, size: 18),
+        icon: const Icon(Icons.skip_next, size: 17),
       ),
     ],
   ),
 ),
+        
         
                   MultiTrackTimelinePanel(
             tracks: _studioTracks,
