@@ -283,6 +283,15 @@ class _MultiTrackTimelinePanelState extends State<MultiTrackTimelinePanel> {
                                             onTap: () => widget.onReorderTrack(i, i - 1),
                                             child: const Icon(Icons.arrow_upward, size: 13, color: Colors.white54),
                                           ),
+                                                    if (i < widget.tracks.length - 1)
+              InkWell(
+                onTap: () => widget.onReorderTrack(i, i + 1),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 2),
+                  child: Icon(Icons.arrow_downward, size: 13, color: Colors.white54),
+                ),
+              ),
+                                      
                                       ],
                                     ),
                                   ),
