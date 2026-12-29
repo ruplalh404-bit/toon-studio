@@ -2108,34 +2108,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
         ),
         _buildStageTransformStrip(),
         _buildClipToolbar(),
-                  MultiTrackTimelinePanel(
-            tracks: _studioTracks,
-            maxTracks: 15,
-            selectedIndex: _selectedStudioTrackIdx,
-            currentSec: curSec,
-            maxSec: totalSec,
-            onBeforeMutate: _pushUndo,
-            onSelectTrack: (i) => setState(() => _selectedStudioTrackIdx = i),
-            onAddTrack: _addStudioTrack,
-            onReorderTrack: (oldIdx, newIdx) => setState(() {
-              final item = _studioTracks.removeAt(oldIdx);
-              _studioTracks.insert(newIdx, item);
-              _selectedStudioTrackIdx = newIdx;
-            }),
-            onSeekSec: (sec) => setState(() => _frame = (sec * _fps).round()),
-          
-                    onSplitTrack: _splitStudioTrack,
-            onDeleteTrack: _deleteStudioTrack,
-            onTracksChanged: () => setState(() => _syncStudioTracksToStage()),
-          ),
-        Expanded(
-          flex: 3,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: _buildTabPanel(),
-          ),
-        ),
-       SafeArea(
+        SafeArea(
   top: false,
   child:
          Padding(
@@ -2165,6 +2138,34 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
           ]),
          ),
         ),
+                  MultiTrackTimelinePanel(
+            tracks: _studioTracks,
+            maxTracks: 15,
+            selectedIndex: _selectedStudioTrackIdx,
+            currentSec: curSec,
+            maxSec: totalSec,
+            onBeforeMutate: _pushUndo,
+            onSelectTrack: (i) => setState(() => _selectedStudioTrackIdx = i),
+            onAddTrack: _addStudioTrack,
+            onReorderTrack: (oldIdx, newIdx) => setState(() {
+              final item = _studioTracks.removeAt(oldIdx);
+              _studioTracks.insert(newIdx, item);
+              _selectedStudioTrackIdx = newIdx;
+            }),
+            onSeekSec: (sec) => setState(() => _frame = (sec * _fps).round()),
+          
+                    onSplitTrack: _splitStudioTrack,
+            onDeleteTrack: _deleteStudioTrack,
+            onTracksChanged: () => setState(() => _syncStudioTracksToStage()),
+          ),
+        Expanded(
+          flex: 5,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: _buildTabPanel(),
+          ),
+        ),
+       
       ]),
     );
   }
