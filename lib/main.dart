@@ -2123,11 +2123,11 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
               _selectedStudioTrackIdx = newIdx;
             }),
             onSeekSec: (sec) => setState(() => _frame = (sec * _fps).round()),
-          ),
+          
                     onSplitTrack: _splitStudioTrack,
             onDeleteTrack: _deleteStudioTrack,
             onTracksChanged: () => setState(() => _syncStudioTracksToStage()),
-        
+          ),
         Expanded(
           flex: 4,
           child: SingleChildScrollView(
