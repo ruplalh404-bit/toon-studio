@@ -2114,7 +2114,11 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     children: [
       IconButton(
         visualDensity: VisualDensity.compact,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        style: IconButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: EdgeInsets.zero,
+          minimumSize: const Size(30, 26),
+        ),
         padding: EdgeInsets.zero,
         constraints: const BoxConstraints(minWidth: 30, minHeight: 26),
         onPressed: _rendering ? null : () => _stepFrame(-_fps),
@@ -2156,7 +2160,11 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       ),
       IconButton(
         visualDensity: VisualDensity.compact,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        style: IconButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: EdgeInsets.zero,
+          minimumSize: const Size(30, 26),
+        ),
         padding: EdgeInsets.zero,
         constraints: const BoxConstraints(minWidth: 30, minHeight: 26),
         onPressed: _rendering ? null : () => _stepFrame(_fps),
@@ -2165,6 +2173,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
     ],
   ),
 ),
+        
         
         
                   MultiTrackTimelinePanel(
