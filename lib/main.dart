@@ -1807,13 +1807,19 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
   }
 
   Future<void> _syncAudioForSec(double sec) async {
-    final path = _findClipAtSec(_audioClips, sec)?.path ?? _audioPath;
-    if (path == null || path == _playingAudioPath) return;
+  final path = _findClipAtSec(_audioClips, sec)?.path ?? _audioPath;
+  if (path == null || path.isEmpty) return;
+  if (path == _playingAudioPath) return;
+  final vol = (_volume <= 0.01) ? 1.0 : _volume;
+  try {
     _playingAudioPath = path;
-    try {
-      await _channel.invokeMethod('playAudio', {'path': path, 'volume': _volume});
-    } catch (_) {}
+    await _channel.invokeMethod('playAudio', {'path': path, 'volume': vol});
+  } catch (e) {
+    _playingAudioPath = null;
+    debugPrint('playAudio error: $e');
   }
+  }
+  
 
   void _startTimerLoop() {
     _timer?.cancel();
@@ -1843,6 +1849,7 @@ class _StudioWorkspaceState extends State<StudioWorkspace> {
       setState(() => _playing = false);
       return;
     }
+   _playingAudioPath = null;
     await _syncAudioForSec(_curSec);
     setState(() => _playing = true);
     _startTimerLoop();
